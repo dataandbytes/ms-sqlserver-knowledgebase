@@ -1,0 +1,18 @@
+{
+  "name": "sqlserver-knowledge",
+  "description": "SQL Server and T-SQL reference skills: core syntax and administration, performance tuning, BI reporting queries, ML feature engineering and application design standards.",
+  "author": {
+    "name": "dataandbytes",
+    "url": "https://github.com/dataandbytes"
+  },
+  "repository": "https://github.com/dataandbytes/ms-sqlserver-knowledgebase",
+  "license": "MIT",
+  "keywords": [
+    "sql-server",
+    "t-sql",
+    "mssql",
+    "performance-tuning",
+    "power-bi",
+    "reporting"
+  ]
+}

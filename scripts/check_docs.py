@@ -1,4 +1,4 @@
-"""Check the knowledge base: relative links resolve and SQL examples parse.
+"""Check the knowledge base: links resolve, skills match topics, SQL parses.
 
 SQL is sent to a real SQL Server with SET PARSEONLY ON, so nothing is executed.
 Parsing catches bad syntax, reserved words, invalid options and missing GO
@@ -91,6 +91,29 @@ def system_query_errors(cursor, block):
             yield block.count("\n", 0, start), clean(exc)
 
 
+def check_skills():
+    """Each topic file must be listed in one skill, with its current use_when text."""
+    entry = re.compile(r"^- `\$\{CLAUDE_PLUGIN_ROOT\}/([^`]+)`: (.+)$", re.M)
+    problems, listed = [], {}
+    for path in sorted(ROOT.glob("skills/*/SKILL.md")):
+        for topic, text in entry.findall(path.read_text(encoding="utf-8")):
+            name = path.relative_to(ROOT).as_posix()
+            if topic in listed:
+                problems.append(f"{name}: {topic} is already listed in a skill")
+            listed[topic] = (name, text.strip())
+    for path in sorted(ROOT.glob("*/rag-chunks/[0-9]*.md")):
+        topic = path.relative_to(ROOT).as_posix()
+        use_when = re.search(r"^use_when: (.+)$", path.read_text(encoding="utf-8"), re.M)
+        if topic not in listed:
+            problems.append(f"{topic}: not listed in any skill")
+            continue
+        name, text = listed.pop(topic)
+        if not use_when or use_when.group(1).strip() != text:
+            problems.append(f"{name}: text for {topic} differs from its use_when")
+    problems += [f"{name}: {topic} does not exist" for topic, (name, _) in listed.items()]
+    return problems
+
+
 def clean(exc):
     return re.sub(r"\[[^\]]*\]", "", str(exc.args[-1])).split(" (SQL")[0].strip()
 
@@ -146,7 +169,7 @@ def main():
     parser.add_argument("--connection", default=os.environ.get("MSSQL_CONNECTION"))
     args = parser.parse_args()
 
-    problems = check_links()
+    problems = check_links() + check_skills()
     if not args.links_only:
         if not args.connection:
             parser.error("give --connection, set MSSQL_CONNECTION, or use --links-only")
