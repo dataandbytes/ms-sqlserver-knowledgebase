@@ -85,7 +85,7 @@ flowchart LR
 - Only the Power BI topics are executed in CI. The other SQL is parsed, and its system-view queries are compiled.
 - The M and DAX examples are not run automatically.
 - Explanations are not machine-checked. If you find one that is wrong, please open an issue.
-- How much the skills improve an agent's SQL is not known yet. The [benchmark](benchmark/README.md) that measures it is built, but it has not been run.
+- **The skills have not been shown to improve an agent's SQL.** In the first [benchmark](benchmark/README.md), with 180 answers run on SQL Server, Sonnet scored 38 of 45 both with and without them, and Haiku went from 21 to 23. The benchmark page explains what went wrong and what a fair retest needs.
 
 ## Run the checks
 

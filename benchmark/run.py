@@ -221,6 +221,8 @@ def interval(passed, total):
 
 def grade_answers(args):
     answers = [json.loads(line) for line in (RESULTS / "answers.jsonl").read_text(encoding="utf-8").splitlines()]
+    for answer in answers:   # report the exact model, not the alias
+        answer["model"] = answer.get("model_id") or answer["model"]
     by_id = {t.id: t for t in TASKS}
     with concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
         reasons = list(pool.map(lambda a: grade(args.connection, by_id[a["task"]], a["sql"]), answers))
@@ -231,7 +233,7 @@ def grade_answers(args):
             failures.append((answer["model"], answer["arm"], answer["task"], answer["repeat"], reason))
     models = sorted({a["model"] for a in answers})
     lines = ["# Benchmark results", "",
-             f"Generated {dt.date.today()} by `benchmark/run.py grade`. See the [method and limits](README.md).", "",
+             f"Generated {dt.date.today()} by `benchmark/run.py grade`. See the [method and limits](../README.md).", "",
              "| Model | Without skills | With skills | Answers that read a topic |", "|---|---|---|---|"]
     for model in models:
         cells = []
