@@ -1099,6 +1099,7 @@ ORDER BY distance ASC;   -- lower cosine distance = more similar
 
 -- DiskANN vector index: approximate nearest neighbor (ANN), a preview feature in SQL Server 2025
 ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;
+GO
 CREATE VECTOR INDEX IX_ProductEmbeddings_Vector
     ON dbo.ProductEmbeddings (Embedding)
     WITH (METRIC = 'cosine', TYPE = 'diskann');
@@ -1106,13 +1107,14 @@ GO
 
 -- Only VECTOR_SEARCH uses the index; VECTOR_DISTANCE always scans every row
 DECLARE @qv VECTOR(768) = CAST(@queryVector AS VECTOR(768));
-SELECT TOP (10) WITH APPROXIMATE
-    pe.ProductID, s.distance
+-- Azure SQL Database drops TOP_N and uses SELECT TOP (10) WITH APPROXIMATE instead
+SELECT pe.ProductID, s.distance
 FROM VECTOR_SEARCH(
         TABLE = dbo.ProductEmbeddings AS pe,
         COLUMN = Embedding,
         SIMILAR_TO = @qv,
-        METRIC = 'cosine'
+        METRIC = 'cosine',
+        TOP_N = 10
      ) AS s
 ORDER BY s.distance;
 
