@@ -29,7 +29,7 @@ threshold = MIN(500 + 0.20 × n,  SQRT(1000 × n))
 -- Check modification counters
 SELECT OBJECT_NAME(s.object_id) AS table_name, s.name AS stats_name,
        sp.last_updated, sp.rows, sp.rows_sampled, sp.modification_counter,
-       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(5,2)) AS pct_modified
+       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(18,2)) AS pct_modified
 FROM sys.stats s CROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
 WHERE s.object_id = OBJECT_ID('dbo.Orders') ORDER BY sp.modification_counter DESC;
 
@@ -39,6 +39,6 @@ SELECT OBJECT_NAME(s.object_id) AS table_name, s.name AS stats_name, sp.last_upd
 FROM sys.stats s CROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
 WHERE sp.modification_counter > sp.rows * 0.01
   AND sp.last_updated < DATEADD(HOUR, -24, GETDATE())
-  AND OBJECT_NAME(s.object_id) NOT LIKE 'sys%'
+  AND OBJECTPROPERTY(s.object_id, 'IsUserTable') = 1
 ORDER BY sp.modification_counter DESC;
 ```

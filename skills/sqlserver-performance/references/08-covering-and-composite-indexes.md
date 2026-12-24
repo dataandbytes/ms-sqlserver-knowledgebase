@@ -18,7 +18,7 @@ CREATE NONCLUSTERED INDEX IX_Orders_CustomerID_Covering
     ON dbo.Orders (CustomerID) INCLUDE (OrderDate, Status, TotalAmt);
 ```
 
-**INCLUDE limits:** key columns have a 900-byte / 16-column limit; INCLUDE columns are leaf-only, don't count toward the key limit, and hold most data types (total leaf row limit 1,700 bytes).
+**INCLUDE limits:** a nonclustered key can hold 32 columns and 1,700 bytes (900 bytes for a clustered key, and for every key before SQL Server 2016). INCLUDE columns are leaf-only, don't count toward those limits, and can be almost any type, including `NVARCHAR(MAX)`.
 
 **Composite key ordering:** equality predicates first, range predicates last, ORDER BY columns after equality columns (free sort). A range column in the middle of the key blocks seeks on all subsequent columns.
 
@@ -36,6 +36,6 @@ SELECT TOP 20 qs.total_logical_reads / qs.execution_count AS avg_reads, qs.execu
 FROM sys.dm_exec_query_stats qs
 CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
 CROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp
-WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%KeyLookup%'
+WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%Lookup="1"%'   -- how plan XML marks a Key or RID Lookup
 ORDER BY avg_reads DESC;
 ```

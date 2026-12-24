@@ -10,8 +10,8 @@ use_when: Querying data across SQL Server instances or from OLE DB sources (Orac
 -- Create a linked server to another SQL Server instance
 EXEC sp_addlinkedserver
     @server     = N'SQLPROD',
-    @srvproduct = N'SQL Server',
-    @provider   = N'SQLNCLI',
+    @srvproduct = N'',             -- N'SQL Server' does not accept @provider or @datasrc (error 15428)
+    @provider   = N'MSOLEDBSQL',
     @datasrc    = N'prodsql.internal\PROD01';
 
 -- Set login mapping (use current login's credentials)
@@ -19,10 +19,10 @@ EXEC sp_addlinkedsrvlogin
     @rmtsrvname  = N'SQLPROD',
     @useself     = N'True';
 
--- Query via four-part name (slowest : pulls full table then filters locally)
+-- Query via four-part name (SQL Server decides how much of the query runs remotely)
 SELECT * FROM SQLPROD.YourDB.dbo.Orders WHERE OrderDate >= '2025-01-01';
 
--- Query via OPENQUERY (faster : pushes query to remote server)
+-- Query via OPENQUERY (the whole text always runs on the remote server)
 SELECT * FROM OPENQUERY(SQLPROD, '
     SELECT OrderID, OrderDate, TotalAmount
     FROM YourDB.dbo.Orders
@@ -32,7 +32,7 @@ SELECT * FROM OPENQUERY(SQLPROD, '
 -- OPENROWSET for ad-hoc connections (no linked server needed)
 SELECT *
 FROM OPENROWSET(
-    'SQLNCLI',
+    'MSOLEDBSQL',
     'Server=prodsql\PROD01;Trusted_Connection=yes;',
     'SELECT OrderID, OrderDate FROM YourDB.dbo.Orders'
 );
@@ -46,8 +46,9 @@ SELECT * FROM OPENROWSET(
 ```
 
 **Key rules:**
-- Always prefer `OPENQUERY` over four-part names for filtered queries. Four-part names fetch the entire table and apply WHERE locally, causing massive unnecessary network traffic.
-- Four-part names are acceptable only when querying small reference tables (under 1,000 rows) or when the WHERE clause is on the join key that SQL Server can push back.
-- Linked servers use the `SQLNCLI` provider by default. For SQL Server 2022+, use `MSOLEDBSQL` instead (the current OLE DB provider).
-- Cross-server transactions use distributed transactions (MSDTC) by default. Set `@rmtdataaccess = 0` or use `OPENQUERY` in a separate connection to avoid DTC overhead.
+- Prefer `OPENQUERY` for joins, aggregates and complex filters: the text runs entirely on the remote server.
+- Four-part names can send simple filters to a remote SQL Server, but joins with local tables, some functions and collation differences can make it fetch the whole table. Check the `Remote Query` operator in the actual plan to see what was sent.
+- `OPENQUERY` accepts only a literal string. To pass values, use `EXEC (N'... WHERE CustomerID = ?', @id) AT SQLPROD` (needs the `rpc out` option).
+- Use the `MSOLEDBSQL` provider. `SQLNCLI` is deprecated and is not installed with SQL Server 2022 and later. SQL Server 2025 uses driver version 19, which needs an encryption setting.
+- A remote procedure call inside a transaction is promoted to a distributed transaction (MSDTC). Turn that off with `EXEC sp_serveroption N'SQLPROD', N'remote proc transaction promotion', N'false'` when the remote work need not be atomic.
 - Monitor `sys.dm_exec_requests` for `OLEDB` wait types : they indicate linked server query bottlenecks.

@@ -29,7 +29,9 @@ Run on 24 December 2026 on 15 new tasks. Reports: [Claude](results/round-2/repor
 
 1. The skills were corrected using round 1 only, then frozen in commit `e7120c2`.
 2. Subjects were drawn by a shuffle seeded with that commit's hash, and taken in order. [tasks_round2.py](tasks_round2.py) lists the subjects that were skipped and why.
-3. The tasks were committed (`66d9705`) before any answer was collected, and neither they nor the skills changed afterwards.
+3. The tasks were committed (`66d9705`) before any answer was collected, and neither they nor the skills changed until all answers were in.
+
+The skills have been corrected further since then, after a review of the performance and administration topics. The published scores describe commit `e7120c2`, not the current text, and have not been measured again.
 
 **What to keep in mind**
 

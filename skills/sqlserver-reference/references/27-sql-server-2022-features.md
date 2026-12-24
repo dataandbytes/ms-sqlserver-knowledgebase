@@ -14,8 +14,8 @@ WHERE a.Status IS DISTINCT FROM b.Status;
 
 -- GREATEST / LEAST across columns
 SELECT ProductID,
-       GREATEST(Q1, Q2, Q3, Q4) AS PeakQuarter,
-       LEAST(Q1, Q2, Q3, Q4)    AS WeakestQuarter
+       GREATEST(Q1, Q2, Q3, Q4) AS HighestAmount,
+       LEAST(Q1, Q2, Q3, Q4)    AS LowestAmount
 FROM Sales.QuarterlySales;
 
 -- DATETRUNC: truncate to a date part boundary
@@ -27,13 +27,13 @@ SELECT DATE_BUCKET(hour, 4, EventTime) AS FourHourBucket FROM Sensors.Events;
 -- JSON constructors
 SELECT JSON_OBJECT('id': ProductID, 'name': Name, 'price': Price) AS json_row
 FROM Production.Product;
-SELECT JSON_ARRAY(1, 'two', NULL, GETDATE()) AS arr;
+SELECT JSON_ARRAY(1, 'two', NULL, GETDATE() NULL ON NULL) AS arr;   -- NULLs are dropped unless you say NULL ON NULL
 
 -- GENERATE_SERIES: inline number/date sequences (replaces stacking CTEs)
 SELECT value AS N FROM GENERATE_SERIES(1, 100);
-SELECT DATEADD(day, value, '2024-01-01') AS D FROM GENERATE_SERIES(0, 364);
+SELECT DATEADD(day, value, '2024-01-01') AS D FROM GENERATE_SERIES(0, 365);   -- 2024 is a leap year: 366 days
 
--- Approximate percentiles (T-Digest : fast on large datasets)
+-- Approximate percentiles (approximate : fast on large datasets)
 SELECT APPROX_PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY Duration) AS p95  -- aggregate: no OVER clause
 FROM Telemetry.RequestLog;
 
@@ -56,4 +56,4 @@ REPLICA ON
         SEEDING_MODE = AUTOMATIC);
 ```
 
-**Migration note:** Features marked "2022+" in other knowledge base files require `ALTER DATABASE YourDB SET COMPATIBILITY_LEVEL = 160` (the SQL Server 2022 compat level) to be available.
+**Migration note:** Most of these work on SQL Server 2022 at any recent compatibility level. `GENERATE_SERIES` and the named `WINDOW` clause need `ALTER DATABASE YourDB SET COMPATIBILITY_LEVEL = 160`.

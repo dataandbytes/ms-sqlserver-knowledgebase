@@ -6,7 +6,7 @@ use_when: You need to capture a query's plan or measure its I/O and CPU cost.
 
 # Capturing Execution Plans + STATISTICS IO/TIME
 
-**Capture in SSMS:** `Ctrl+L` = estimated plan (no run); `Ctrl+M` = toggle actual plan mode then run; `Ctrl+Shift+Q` = live query statistics. Always use the **actual** plan when diagnosing — estimated plans hide actual row counts, granted memory, and spills.
+**Capture in SSMS:** `Ctrl+L` = estimated plan (no run); `Ctrl+M` = toggle actual plan mode then run; `Ctrl+Shift+Q` opens the query designer; live statistics are under Query > Include Live Query Statistics. Always use the **actual** plan when diagnosing — estimated plans hide actual row counts, granted memory, and spills.
 
 Pull a plan from cache after running the query:
 

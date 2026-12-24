@@ -18,17 +18,18 @@ ALTER DATABASE YourDB SET QUERY_STORE (
 );
 
 -- Find regressed queries (recent avg > 1.5x historical best)
+-- Averages are weighted by executions: a plain AVG counts a quiet hour as much as a busy one
 WITH BestPlan AS (
     SELECT qsq.query_id, qsp.plan_id,
-           MIN(qsrs.avg_duration) AS best_us,
-           ROW_NUMBER() OVER (PARTITION BY qsq.query_id ORDER BY MIN(qsrs.avg_duration)) AS rn
+           SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions) AS best_us,
+           ROW_NUMBER() OVER (PARTITION BY qsq.query_id ORDER BY SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions)) AS rn
     FROM sys.query_store_query qsq
     JOIN sys.query_store_plan  qsp  ON qsp.query_id = qsq.query_id
     JOIN sys.query_store_runtime_stats qsrs ON qsrs.plan_id = qsp.plan_id
     GROUP BY qsq.query_id, qsp.plan_id
 ),
 Recent AS (
-    SELECT qsp.query_id, qsp.plan_id, AVG(qsrs.avg_duration) AS recent_us
+    SELECT qsp.query_id, qsp.plan_id, SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions) AS recent_us
     FROM sys.query_store_plan qsp
     JOIN sys.query_store_runtime_stats qsrs ON qsrs.plan_id = qsp.plan_id
     JOIN sys.query_store_runtime_stats_interval qsrsi
@@ -41,6 +42,7 @@ SELECT r.query_id, b.plan_id AS best_plan, r.plan_id AS current_plan,
        r.recent_us / NULLIF(b.best_us, 0.0) AS regression_ratio
 FROM Recent r JOIN BestPlan b ON b.query_id = r.query_id AND b.rn = 1
 WHERE r.recent_us > b.best_us * 1.5
+  AND r.plan_id <> b.plan_id   -- same plan but slower: forcing it cannot help
 ORDER BY regression_ratio DESC;
 
 -- Force a known-good plan

@@ -113,7 +113,7 @@ SELECT MAX(OrderDate) AS actual_max FROM dbo.Orders;
 
 -- Modification counter: how stale are stats?
 SELECT s.name AS stats_name, sp.last_updated, sp.modification_counter,
-       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(5,2)) AS pct_modified
+       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(18,2)) AS pct_modified
 FROM sys.stats s
 CROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
 WHERE s.object_id = OBJECT_ID('dbo.Orders')
@@ -263,7 +263,7 @@ SELECT TOP 20 qs.total_logical_reads / qs.execution_count AS avg_reads,
 FROM sys.dm_exec_query_stats qs
 CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
 CROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp
-WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%KeyLookup%'
+WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%Lookup="1"%'   -- how plan XML marks a Key or RID Lookup
 ORDER BY avg_reads DESC;
 ```
 
@@ -403,7 +403,7 @@ ORDER BY ios.leaf_allocation_count DESC;
 
 ### Capturing Plans
 
-**In SSMS:** `Ctrl+L` = estimated (no run), `Ctrl+M` = toggle actual plan mode then run, `Ctrl+Shift+Q` = live query statistics. Always use the **actual** plan — estimated plans hide actual row counts, granted memory, and spills.
+**In SSMS:** `Ctrl+L` = estimated (no run), `Ctrl+M` = toggle actual plan mode then run, `Ctrl+Shift+Q` opens the query designer; live statistics are under Query > Include Live Query Statistics. Always use the **actual** plan — estimated plans hide actual row counts, granted memory, and spills.
 
 ```sql
 -- Pull the most recently executed plan from cache
@@ -494,7 +494,7 @@ SELECT TOP 20 qs.total_logical_reads / qs.execution_count AS avg_reads,
 FROM sys.dm_exec_query_stats qs
 CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle)    st
 CROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp
-WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%KeyLookup%'
+WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%Lookup="1"%'   -- how plan XML marks a Key or RID Lookup
 ORDER BY avg_reads DESC;
 ```
 
@@ -639,6 +639,7 @@ ALTER DATABASE SCOPED CONFIGURATION SET DEFERRED_COMPILATION_TV = OFF;
 | DOP Feedback | 160 | Lowers MAXDOP for queries that gain nothing from parallelism |
 | CE Feedback | 160 | Corrects CE assumptions on repeated executions |
 | PSPO | 160 | Multiple plan variants for skewed parameter distributions |
+| Optional Parameter Plan Optimization (OPPO) | 170 (2025) | Separate plans for `@p IS NULL OR col = @p` filters, with and without a value |
 
 ### Plan Cache Analysis
 
@@ -688,21 +689,22 @@ ALTER DATABASE YourDatabase SET QUERY_STORE (
     WAIT_STATS_CAPTURE_MODE   = ON
 );
 
--- Check state (ReadOnly = store is full)
-SELECT actual_state_desc, current_storage_size_mb, max_storage_size_mb
+-- actual_state_desc = READ_ONLY often means the store is full; readonly_reason 65536 confirms it
+SELECT actual_state_desc, readonly_reason, current_storage_size_mb, max_storage_size_mb
 FROM sys.database_query_store_options;
 
 -- Find regressions: recent plan significantly slower than historical best
+-- Averages are weighted by executions: a plain AVG counts a quiet hour as much as a busy one
 WITH BestPlan AS (
-    SELECT qsq.query_id, qsp.plan_id, MIN(qsrs.avg_duration) AS best_us,
-           ROW_NUMBER() OVER (PARTITION BY qsq.query_id ORDER BY MIN(qsrs.avg_duration)) AS rn
+    SELECT qsq.query_id, qsp.plan_id, SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions) AS best_us,
+           ROW_NUMBER() OVER (PARTITION BY qsq.query_id ORDER BY SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions)) AS rn
     FROM sys.query_store_query         qsq
     JOIN sys.query_store_plan          qsp  ON qsp.query_id = qsq.query_id
     JOIN sys.query_store_runtime_stats qsrs ON qsrs.plan_id = qsp.plan_id
     GROUP BY qsq.query_id, qsp.plan_id
 ),
 RecentPlan AS (
-    SELECT qsq.query_id, qsp.plan_id, AVG(qsrs.avg_duration) AS recent_us
+    SELECT qsq.query_id, qsp.plan_id, SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions) AS recent_us
     FROM sys.query_store_query               qsq
     JOIN sys.query_store_plan                qsp  ON qsp.query_id = qsq.query_id
     JOIN sys.query_store_runtime_stats       qsrs ON qsrs.plan_id = qsp.plan_id
@@ -718,6 +720,7 @@ SELECT r.query_id,
 FROM RecentPlan r
 JOIN BestPlan   b ON b.query_id = r.query_id AND b.rn = 1
 WHERE r.recent_us > b.best_us * 1.5
+  AND r.plan_id <> b.plan_id   -- same plan but slower: forcing it cannot help
 ORDER BY regression_ratio DESC;
 
 -- Force a known-good plan
@@ -779,7 +782,7 @@ SELECT s.name AS stats_name, s.filter_definition,
        sp.last_updated, sp.rows, sp.rows_sampled,
        CAST(100.0 * sp.rows_sampled / NULLIF(sp.rows, 0) AS DECIMAL(5,1)) AS sample_pct,
        sp.modification_counter,
-       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(5,2)) AS pct_modified
+       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(18,2)) AS pct_modified
 FROM sys.stats s
 CROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
 WHERE s.object_id = OBJECT_ID('dbo.Orders')
@@ -811,7 +814,7 @@ SELECT name, compatibility_level FROM sys.databases WHERE name = DB_NAME();
 -- Modification counter: which stats objects are stalest?
 SELECT OBJECT_NAME(s.object_id) AS table_name, s.name AS stats_name,
        sp.last_updated, sp.modification_counter, sp.rows,
-       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(5,2)) AS pct_modified
+       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(18,2)) AS pct_modified
 FROM sys.stats s
 CROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
 WHERE s.object_id = OBJECT_ID('dbo.Orders')
@@ -820,12 +823,12 @@ ORDER BY sp.modification_counter DESC;
 -- Server-wide staleness report: all stats not updated in 24h with > 1% modifications
 SELECT OBJECT_NAME(s.object_id) AS table_name, DB_NAME() AS db_name,
        s.name AS stats_name, sp.last_updated, sp.rows, sp.modification_counter,
-       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(5,2)) AS pct_modified
+       CAST(100.0 * sp.modification_counter / NULLIF(sp.rows, 0) AS DECIMAL(18,2)) AS pct_modified
 FROM sys.stats s
 CROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
 WHERE sp.modification_counter > sp.rows * 0.01
   AND sp.last_updated < DATEADD(HOUR, -24, GETDATE())
-  AND OBJECT_NAME(s.object_id) NOT LIKE 'sys%'
+  AND OBJECTPROPERTY(s.object_id, 'IsUserTable') = 1
 ORDER BY pct_modified DESC;
 ```
 
@@ -933,10 +936,12 @@ WHERE wait_type NOT IN (
     'XE_DISPATCHER_WAIT','XE_TIMER_EVENT','CXCONSUMER',
     'SP_SERVER_DIAGNOSTICS_SLEEP','RESOURCE_QUEUE','SERVER_IDLE_CHECK',
     'REQUEST_FOR_DEADLOCK_SEARCH','LOGMGR_QUEUE','ONDEMAND_TASK_QUEUE',
-    'KSOURCE_WAKEUP','SQLTRACE_WAIT_ENTRIES','DBMIRROR_EVENTS_QUEUE'
+    'KSOURCE_WAKEUP','SQLTRACE_WAIT_ENTRIES','DBMIRROR_EVENTS_QUEUE',
+    'SOS_WORK_DISPATCHER','DIRTY_PAGE_POLL'
 )
 AND wait_type NOT LIKE 'SLEEP_%'
-AND wait_type NOT LIKE 'HADR_%';
+AND wait_type NOT LIKE 'HADR[_]%'
+AND wait_type NOT LIKE 'QDS[_]%';
 
 -- ... wait through the representative window ...
 
@@ -1028,6 +1033,8 @@ SELECT name, value_in_use FROM sys.configurations
 WHERE name IN ('max server memory (MB)', 'min server memory (MB)');
 
 -- Example: 32 GB server, reserve 4 GB for OS, give 28 GB to SQL Server
+EXEC sp_configure 'show advanced options', 1;  -- max server memory is an advanced option
+RECONFIGURE;
 EXEC sp_configure 'max server memory (MB)', 28672;
 RECONFIGURE;
 
@@ -1109,7 +1116,7 @@ Intent locks (IS, IX, SIX) at table/page level allow efficient compatibility che
 
 ### Lock Escalation
 
-SQL Server escalates to a table lock when **one statement** acquires ≥ 5,000 locks on one object (checks fire every 1,250). The threshold is **per statement**, not per transaction. A table-level X lock blocks all readers and writers.
+SQL Server escalates to a table lock when **one statement** acquires ≥ 5,000 locks on one index or heap (checks fire every 1,250). The threshold is **per statement**, not per transaction. A table-level X lock blocks all readers and writers.
 
 ```sql
 -- Check current escalation setting
@@ -1274,7 +1281,7 @@ Any DML affecting more than ~10,000 rows should be chunked. A single large DML r
 DECLARE @RowsAffected INT = 1;
 WHILE @RowsAffected > 0
 BEGIN
-    DELETE TOP (5000) FROM dbo.AuditLog
+    DELETE TOP (4000) FROM dbo.AuditLog
     WHERE LoggedAt < DATEADD(day, -90, SYSDATETIME());
     SET @RowsAffected = @@ROWCOUNT;
     -- Optional: yield to other workloads between iterations
@@ -1285,35 +1292,28 @@ END;
 DECLARE @Rows INT = 1;
 WHILE @Rows > 0
 BEGIN
-    UPDATE TOP (5000) dbo.Orders
-    SET RegionCode = dbo.fn_GetRegionCode(ShipPostalCode)
+    UPDATE TOP (4000) dbo.Orders
+    SET RegionCode = ISNULL(dbo.fn_GetRegionCode(ShipPostalCode), 'UNKNOWN')   -- a NULL result would loop forever
     WHERE RegionCode IS NULL;
     SET @Rows = @@ROWCOUNT;
 END;
 
--- Paired INSERT + DELETE with per-chunk atomicity
--- (without an explicit transaction a mid-loop restart can orphan rows)
+-- Archive and delete in one statement: each chunk copies exactly the rows it deletes.
+-- A separate INSERT ... TOP and DELETE ... TOP can pick different rows and lose data.
+-- The OUTPUT INTO target cannot have enabled triggers or take part in a foreign key.
 DECLARE @Archived INT = 1;
 WHILE @Archived > 0
 BEGIN
-    BEGIN TRANSACTION;
-        INSERT INTO dbo.OrdersArchive (OrderID, CustomerID, OrderDate, TotalAmt)
-        SELECT TOP (5000) OrderID, CustomerID, OrderDate, TotalAmt
-        FROM dbo.Orders WHERE OrderDate < DATEADD(year, -7, SYSDATETIME());
-
-        SET @Archived = @@ROWCOUNT;
-
-        DELETE dbo.Orders WHERE OrderID IN (
-            SELECT TOP (5000) OrderID FROM dbo.Orders
-            WHERE OrderDate < DATEADD(year, -7, SYSDATETIME())
-        );
-    COMMIT;
+    DELETE TOP (4000) FROM dbo.Orders
+    OUTPUT deleted.OrderID, deleted.CustomerID, deleted.TotalAmt, deleted.OrderDate
+        INTO dbo.OrdersArchive (OrderID, CustomerID, TotalAmt, OrderDate)
+    WHERE OrderDate < DATEADD(year, -7, SYSDATETIME());
+    SET @Archived = @@ROWCOUNT;
 END;
 ```
 
 **Chunk size guidance:**
-- Start at 5,000 — below the per-statement escalation threshold (≥ 5,000 locks).
-- If the table has many NCIs, reduce proportionally: a table with 5 NCIs can hit 5,000 locks at ~1,000 rows (one lock per row per index).
+- Start at 4,000. `TOP (5000)` reaches the 5,000-lock threshold, so each full chunk can lock the whole table. Locks are counted separately for each index, so extra nonclustered indexes do not lower the safe size, but they do add log volume.
 - Monitor `WRITELOG` wait time; reduce chunk size if log I/O is the bottleneck.
 
 ### Minimal Logging
@@ -1364,7 +1364,7 @@ CREATE TABLE dbo.OrdersArchive_2023 (
     OrderDate  DATETIME2(0)  NOT NULL,
     TotalAmt   DECIMAL(12,2) NOT NULL,
     Status     TINYINT       NOT NULL,
-    CONSTRAINT PK_OrdersArchive_2023 PRIMARY KEY CLUSTERED (OrderID)
+    CONSTRAINT PK_OrdersArchive_2023 PRIMARY KEY CLUSTERED (OrderID, OrderDate)  -- same key as dbo.Orders, which must include the partition column
 ) ON [PRIMARY];
 
 -- Step 2: switch the oldest partition out — milliseconds, no rows copied
@@ -1435,7 +1435,7 @@ A predicate is **SARGable** when the optimizer can use an index seek instead of 
 | `WHERE MONTH(OrderDate) = 6` | `WHERE OrderDate >= '2025-06-01' AND OrderDate < '2025-07-01'` |
 | `WHERE ISNULL(Region, 'N/A') = @val` | Ensure column is NOT NULL; `WHERE Region = @val` |
 | `WHERE col LIKE '%search'` | `WHERE col LIKE 'search%'` (leading wildcard forces scan) |
-| `WHERE DATEDIFF(day, col, GETDATE()) < 30` | `WHERE col > DATEADD(day, -30, GETDATE())` |
+| `WHERE DATEDIFF(day, col, GETDATE()) < 30` | `WHERE col >= DATEADD(day, -29, CAST(GETDATE() AS DATE))` (same rows: `DATEDIFF` counts midnights) |
 | `WHERE CAST(col AS VARCHAR) = '42'` | Fix parameter type to match the column |
 | `WHERE LEFT(LastName, 3) = 'Smi'` | `WHERE LastName LIKE 'Smi%'` |
 | `WHERE col + 0 = @Val` | `WHERE col = @Val` (no arithmetic on the column side) |
@@ -1543,6 +1543,8 @@ SELECT OrderID FROM dbo.Orders WHERE CustomerID = @CustomerID
 OPTION (OPTIMIZE FOR (@CustomerID UNKNOWN));
 ```
 
+**Optional parameters** (`WHERE @CustomerID IS NULL OR CustomerID = @CustomerID`): one cached plan has to serve both cases, so it usually scans. SQL Server 2025 fixes this itself at compatibility level 170 with Optional Parameter Plan Optimization, which is on by default (`OPTIONAL_PARAMETER_OPTIMIZATION`). It does not apply to local variables or with `OPTION (RECOMPILE)`. On earlier versions or lower levels, use `OPTION (RECOMPILE)` or parameterized dynamic SQL.
+
 **4. Multiple specialized procedures** for highly skewed distributions (rare):
 
 ```sql
@@ -1566,10 +1568,10 @@ CREATE PROCEDURE dbo.GetOrders_General @CustomerID INT AS
 | Dimension | Temp Table (`#t`) | Table Variable (`@t`) | CTE |
 |---|---|---|---|
 | Statistics | Yes — auto-created | No (1 row pre-2019; deferred 2019+) | None |
-| Index support | All types | PRIMARY KEY, UNIQUE only | No |
+| Index support | All types | Inline only: PRIMARY KEY, UNIQUE, and `INDEX` (2014+) | No |
 | Parallelism | Yes | Yes | Yes |
 | Recompile trigger | On schema/stats change | Rarely | No |
-| Survives ROLLBACK | No — dropped | Yes — contents persist | No |
+| Rows survive ROLLBACK | No — changes are undone (the table goes too if created inside the transaction) | Yes — contents persist | n/a |
 | Scope | Session + called procs | Current batch only | Current statement |
 | TempDB caching | Yes — inside procedures | Same | No |
 
@@ -1641,7 +1643,7 @@ SELECT name, value FROM sys.database_scoped_configurations WHERE name = 'DEFERRE
 | Table variable cardinality fixed at 1 row | Upgrade to compat 150 for deferred compilation |
 | Hash/sort spills to tempdb | Fix statistics so the memory grant sizes correctly; row-mode MGF (2019+) auto-adjusts |
 | NOLOCK as a deadlock fix | Deadlocks need lock ordering or RCSI — NOLOCK does not prevent them |
-| Single large DELETE bloating the log | Chunk with `DELETE TOP (5000)` in a WHILE loop |
+| Single large DELETE bloating the log | Chunk with `DELETE TOP (4000)` in a WHILE loop |
 | YEAR(col) = 2025 in WHERE clause | Rewrite as `col >= '2025-01-01' AND col < '2026-01-01'` |
 | Implicit type conversion on a filter column | Match parameter type exactly to column type |
 | CTE referenced more than once | Materialize into a temp table so the source is scanned once |

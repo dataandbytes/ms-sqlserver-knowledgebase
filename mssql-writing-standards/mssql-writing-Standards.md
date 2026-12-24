@@ -706,7 +706,7 @@ FROM [Order];
 DECLARE @Rows INT = 1;
 WHILE @Rows > 0
 BEGIN
-    UPDATE TOP (5000) Customer
+    UPDATE TOP (4000) Customer
     SET IsVerified = 1
     WHERE IsVerified = 0 AND VerifiedAt IS NOT NULL;
     SET @Rows = @@ROWCOUNT;

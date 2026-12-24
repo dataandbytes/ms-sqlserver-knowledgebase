@@ -16,8 +16,8 @@ use_when: Recent-date queries estimate 1 row, or you need to choose UPDATE STATI
 -- 1. More frequent updates on rapidly-growing tables
 UPDATE STATISTICS dbo.Orders IX_Orders_OrderDate WITH FULLSCAN;
 
--- 2. Incremental stats (2014+) for partitioned tables — MUST be enabled at creation
---    (WITH INCREMENTAL = ON on an existing object raises error 9111)
+-- 2. Incremental stats (2014+): the table and index must be partitioned the same way (otherwise error 9108)
+--    Existing statistics can be switched: UPDATE STATISTICS ... WITH FULLSCAN, INCREMENTAL = ON
 CREATE NONCLUSTERED INDEX IX_Orders_OrderDate ON dbo.Orders (OrderDate)
     WITH (STATISTICS_INCREMENTAL = ON);
 UPDATE STATISTICS dbo.Orders IX_Orders_OrderDate WITH RESAMPLE ON PARTITIONS (12, 13);

@@ -30,4 +30,6 @@ OPTION (RECOMPILE);   -- statement-level, NOT WITH RECOMPILE on the proc
 
 **3. Local variable copy — avoid.** Assigning the parameter to a local variable defeats sniffing entirely, even when sniffing would help. `OPTIMIZE FOR UNKNOWN` achieves the same statistical behavior with explicit, documented intent.
 
-On SQL Server 2022 (compat 160) with Query Store, Parameter-Sensitive Plan Optimization (PSPO) can automatically maintain multiple plan variants for skewed distributions — but it is not a substitute for the above on 2019 and earlier.
+On SQL Server 2022 (compat 160; Query Store recommended), Parameter-Sensitive Plan Optimization (PSPO) can automatically maintain multiple plan variants for skewed distributions — but it is not a substitute for the above on 2019 and earlier.
+
+**Optional parameters** (`WHERE @CustomerID IS NULL OR CustomerID = @CustomerID`): one cached plan has to serve both cases, so it usually scans. SQL Server 2025 fixes this itself at compatibility level 170 with Optional Parameter Plan Optimization, which is on by default (`OPTIONAL_PARAMETER_OPTIMIZATION`). It does not apply to local variables or with `OPTION (RECOMPILE)`. On earlier versions or lower levels, use `OPTION (RECOMPILE)` or parameterized dynamic SQL.

@@ -31,4 +31,4 @@ Wrong join algorithm is a classic symptom of cardinality estimation failure — 
 
 **Parallelism** — setup (~50ms) makes it net-negative under 100ms; force serial with `OPTION (MAXDOP 1)`. **CXPACKET** = threads waiting for the slowest sibling (skewed work distribution).
 
-Plans read **right-to-left, top-to-bottom**; arrow thickness scales with estimated row count.
+Plans read **right-to-left, top-to-bottom**; arrow thickness follows the row count (actual rows in an actual plan, estimated rows otherwise).

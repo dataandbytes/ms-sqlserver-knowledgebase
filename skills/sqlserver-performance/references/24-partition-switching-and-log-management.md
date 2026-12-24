@@ -12,7 +12,7 @@ use_when: You are archiving large data fast, or managing transaction log size/la
 CREATE TABLE dbo.OrdersArchive_2023 (
     OrderID INT NOT NULL, CustomerID INT NOT NULL,
     OrderDate DATETIME2 NOT NULL, TotalAmt DECIMAL(12,2) NOT NULL,
-    CONSTRAINT PK_OrdersArchive_2023 PRIMARY KEY CLUSTERED (OrderID)
+    CONSTRAINT PK_OrdersArchive_2023 PRIMARY KEY CLUSTERED (OrderID, OrderDate)  -- same key as dbo.Orders, which must include the partition column
 ) ON [PRIMARY];
 ALTER TABLE dbo.Orders SWITCH PARTITION 1 TO dbo.OrdersArchive_2023;  -- milliseconds, no rows copied
 TRUNCATE TABLE dbo.OrdersArchive_2023;

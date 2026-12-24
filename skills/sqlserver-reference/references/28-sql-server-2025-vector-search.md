@@ -36,7 +36,7 @@ CREATE VECTOR INDEX IX_ProductEmbeddings_Vector
 GO
 
 -- Only VECTOR_SEARCH uses the index; VECTOR_DISTANCE always scans every row
-DECLARE @qv VECTOR(768) = CAST(@queryVector AS VECTOR(768));
+DECLARE @qv VECTOR(768) = '[0.015, -0.031, 0.887, ...]';   -- variables do not survive GO
 -- Azure SQL Database drops TOP_N and uses SELECT TOP (10) WITH APPROXIMATE instead
 SELECT pe.ProductID, s.distance
 FROM VECTOR_SEARCH(

@@ -20,6 +20,7 @@ CE predicts how many rows each operator returns. Wrong estimates cause wrong joi
 | 2017 | 140 | CE140 |
 | 2019 | 150 | CE150 |
 | 2022 | 160 | CE160 |
+| 2025 | 170 | CE170 |
 
 ```sql
 -- Force legacy CE to test a regression
