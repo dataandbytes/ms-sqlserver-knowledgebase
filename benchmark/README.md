@@ -8,6 +8,7 @@ The same model answers each T-SQL task twice: once on its own, and once with the
 - **The prompt never mentions the skills.** The model has to decide to use them, as it would in real work. The report counts how often it read a topic.
 - **Graded by behaviour.** Checks look at returned rows, objects created and, for some tasks, live behaviour: two workers claiming jobs at once, a tenant trying to write another tenant's row, a split rerun after rows are deleted.
 - **The grader is tested.** Each task has a known right answer and a wrong one that makes a common mistake. `self-test` requires the first to pass and the second to fail, and CI runs it on SQL Server 2022 and 2025.
+- **One behaviour on every server.** Databases use compatibility level 160 (SQL Server 2022), the version the results were measured on.
 - **Repeated.** Each task is asked three times per model by default, because answers vary.
 
 ## Round 2: the corrected skills help

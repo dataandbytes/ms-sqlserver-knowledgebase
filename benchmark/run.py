@@ -51,6 +51,9 @@ class Context:
         self.owner.execute(f"CREATE DATABASE [{self.name}]")
         try:
             self.owner.execute(f"USE [{self.name}]")
+            # Grade with SQL Server 2022 behaviour everywhere. At level 170, SQL Server 2025
+            # optimizes optional parameters itself, so one known wrong answer performs well.
+            self.owner.execute(f"ALTER DATABASE [{self.name}] SET COMPATIBILITY_LEVEL = 160")
             self.owner.execute("CREATE USER candidate WITHOUT LOGIN; ALTER ROLE db_owner ADD MEMBER candidate;")
             if task.setup:
                 self.owner.execute(task.setup)
