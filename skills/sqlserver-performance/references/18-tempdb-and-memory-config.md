@@ -23,6 +23,8 @@ ALTER DATABASE tempdb MODIFY FILE (NAME = 'tempdev2', SIZE = 4096 MB, FILEGROWTH
 ```sql
 SELECT name, value_in_use FROM sys.configurations
 WHERE name IN ('max server memory (MB)', 'min server memory (MB)');
+EXEC sp_configure 'show advanced options', 1;  -- max server memory is an advanced option
+RECONFIGURE;
 EXEC sp_configure 'max server memory (MB)', 28672;  -- e.g. 28 GB on a 32 GB server
 RECONFIGURE;
 ```

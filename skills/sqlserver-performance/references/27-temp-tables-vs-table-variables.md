@@ -9,9 +9,9 @@ use_when: You are choosing between a temp table, a table variable, or a CTE for 
 | Dimension | Temp Table (`#t`) | Table Variable (`@t`) | CTE |
 |---|---|---|---|
 | Statistics | Yes — auto-created | No (1 row pre-2019; deferred 2019+) | None |
-| Index support | All types | PRIMARY KEY, UNIQUE only | No |
+| Index support | All types | Inline only: PRIMARY KEY, UNIQUE, and `INDEX` (2014+) | No |
 | Recompile trigger | On schema/stats change | Rarely | No |
-| Survives ROLLBACK | No — dropped | Yes — contents persist | No |
+| Rows survive ROLLBACK | No — changes are undone (the table goes too if created inside the transaction) | Yes — contents persist | n/a |
 | Scope | Session + called procs | Current batch only | Current statement |
 
 **Decision rules:**

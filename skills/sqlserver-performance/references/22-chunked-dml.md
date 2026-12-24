@@ -12,28 +12,26 @@ Any operation affecting more than ~10,000 rows should be chunked. A single large
 DECLARE @RowsAffected INT = 1;
 WHILE @RowsAffected > 0
 BEGIN
-    DELETE TOP (5000) FROM dbo.AuditLog WHERE LoggedAt < DATEADD(day, -90, SYSDATETIME());
+    DELETE TOP (4000) FROM dbo.AuditLog WHERE LoggedAt < DATEADD(day, -90, SYSDATETIME());
     SET @RowsAffected = @@ROWCOUNT;
     -- WAITFOR DELAY '00:00:00.100';   -- optional: yield to other workloads
 END;
 ```
 
-**Chunk size:** start at 5,000 (below the per-statement escalation threshold). With many indexes, reduce proportionally — each modified row takes one lock per index, so 5 NCIs hits ~5,000 locks at ~1,000 rows. Monitor `WRITELOG` and reduce if log I/O is the bottleneck.
+**Chunk size:** start at 4,000. `TOP (5000)` reaches the 5,000-lock threshold, so each full chunk can lock the whole table. Locks are counted separately for each index, so extra nonclustered indexes do not lower the safe size, but they do add log volume. Monitor `WRITELOG` and reduce if log I/O is the bottleneck.
 
-For atomicity-within-chunks (paired INSERT + DELETE), wrap each chunk in an explicit transaction so a mid-loop restart cannot orphan rows:
+To archive while deleting, use one `DELETE ... OUTPUT INTO`, so each chunk copies exactly the rows it deletes:
 
 ```sql
 DECLARE @Rows INT = 1;
 WHILE @Rows > 0
 BEGIN
-    BEGIN TRANSACTION;
-        INSERT INTO dbo.OrderArchive (OrderID, CustomerID, TotalAmt, OrderDate)
-        SELECT TOP (5000) OrderID, CustomerID, TotalAmt, OrderDate
-        FROM dbo.Orders WHERE OrderDate < DATEADD(year, -7, SYSDATETIME());
-        SET @Rows = @@ROWCOUNT;
-        DELETE dbo.Orders WHERE OrderID IN (
-            SELECT TOP (5000) OrderID FROM dbo.Orders WHERE OrderDate < DATEADD(year, -7, SYSDATETIME())
-        );
-    COMMIT;
+    DELETE TOP (4000) FROM dbo.Orders
+    OUTPUT deleted.OrderID, deleted.CustomerID, deleted.TotalAmt, deleted.OrderDate
+        INTO dbo.OrderArchive (OrderID, CustomerID, TotalAmt, OrderDate)
+    WHERE OrderDate < DATEADD(year, -7, SYSDATETIME());
+    SET @Rows = @@ROWCOUNT;
 END;
 ```
+
+Do not write it as `INSERT ... SELECT TOP (n)` followed by `DELETE ... SELECT TOP (n)`. Without a unique `ORDER BY` the two `TOP`s can pick different rows, so orders are deleted that were never archived, even inside a transaction. The `OUTPUT INTO` target cannot have enabled triggers or take part in a foreign key; if it does, collect the keys in a temp table first and use them for both statements.

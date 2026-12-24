@@ -27,7 +27,8 @@ WITH (id INT '$.id', name NVARCHAR(100) '$.name') j;
 
 -- Index a JSON property via persisted computed column
 ALTER TABLE Logs.Events ADD Payload NVARCHAR(MAX);
-ALTER TABLE Logs.Events ADD EventType AS JSON_VALUE(Payload, '$.type') PERSISTED;
+-- CAST keeps the key small: JSON_VALUE returns NVARCHAR(4000), and a value over 1,700 bytes would fail the insert
+ALTER TABLE Logs.Events ADD EventType AS CAST(JSON_VALUE(Payload, '$.type') AS NVARCHAR(100)) PERSISTED;
 CREATE INDEX IX_Events_Type ON Logs.Events (EventType);
 
 -- FOR XML PATH (use only when downstream strictly requires XML)
@@ -39,5 +40,5 @@ FOR XML PATH('row'), ROOT('orders');
 **Key rules:**
 - Use `FOR JSON PATH`, not `FOR JSON AUTO`. `AUTO` derives structure from table aliases : it breaks silently when you rename a column or alias.
 - `OPENJSON` with an explicit `WITH` clause is strongly typed and far more performant than reading individual `JSON_VALUE()` calls in a WHERE clause.
-- `JSON_VALUE` returns `NVARCHAR(4000)`. If the value exceeds 4,000 characters, use `JSON_QUERY` (returns `NVARCHAR(MAX)` fragment).
-- A JSON column is just `NVARCHAR(MAX)`. Add a `CHECK (ISJSON(Payload) = 1)` constraint to enforce valid JSON.
+- `JSON_VALUE` returns `NVARCHAR(4000)`. A longer value comes back as NULL, with no error. Read long text with `OPENJSON(...) WITH (body NVARCHAR(MAX) '$.body')`; `JSON_QUERY` returns only objects and arrays, so it gives NULL for text.
+- Before SQL Server 2025, which adds a native `JSON` type, a JSON column is just `NVARCHAR(MAX)`. Add a `CHECK (ISJSON(Payload) = 1)` constraint to enforce valid JSON.

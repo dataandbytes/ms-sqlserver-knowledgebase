@@ -21,7 +21,7 @@ EXEC msdb.dbo.sp_add_jobstep
     @command   = N'
         DECLARE @SQL NVARCHAR(MAX);
         SELECT @SQL = STRING_AGG(
-            ''ALTER INDEX '' + QUOTENAME(i.name) + '' ON '' + QUOTENAME(SCHEMA_NAME(t.schema_id)) + ''.'' + QUOTENAME(t.name) + '' REBUILD WITH (ONLINE = ON);'',
+            CAST(''ALTER INDEX '' AS NVARCHAR(MAX)) + QUOTENAME(i.name) + '' ON '' + QUOTENAME(SCHEMA_NAME(t.schema_id)) + ''.'' + QUOTENAME(t.name) + '' REBUILD;'',
             CHAR(10))
         FROM sys.indexes i
         JOIN sys.tables t ON t.object_id = i.object_id
@@ -43,6 +43,10 @@ EXEC msdb.dbo.sp_attach_schedule
     @job_name    = N'Daily Index Rebuild',
     @schedule_name = N'Nightly 2AM';
 
+-- Target the local server: without this the job never runs (error 14256)
+EXEC msdb.dbo.sp_add_jobserver
+    @job_name = N'Daily Index Rebuild', @server_name = N'(local)';
+
 -- Add an operator (email notification)
 EXEC msdb.dbo.sp_add_operator
     @name     = N'DBA Team',
@@ -54,6 +58,10 @@ EXEC msdb.dbo.sp_add_alert
     @severity  = 16,
     @enabled   = 1,
     @include_event_description_in = 1;   -- include in email
+
+-- An alert tells nobody until an operator is linked to it
+EXEC msdb.dbo.sp_add_notification
+    @alert_name = N'Severity 16 Errors', @operator_name = N'DBA Team', @notification_method = 1;  -- email
 
 -- Notify operator on job failure
 EXEC msdb.dbo.sp_update_job
@@ -70,7 +78,8 @@ SELECT j.name, ja.start_execution_date, ja.stop_execution_date
 FROM msdb.dbo.sysjobs j
 JOIN msdb.dbo.sysjobactivity ja ON ja.job_id = j.job_id
 WHERE ja.start_execution_date IS NOT NULL
-  AND ja.stop_execution_date IS NULL;
+  AND ja.stop_execution_date IS NULL
+  AND ja.session_id = (SELECT MAX(session_id) FROM msdb.dbo.syssessions);  -- skip jobs cut off by an earlier Agent stop
 
 -- Last run status per job
 SELECT j.name,
@@ -87,7 +96,8 @@ OUTER APPLY (SELECT TOP 1 * FROM msdb.dbo.sysjobhistory h
 
 **Key rules:**
 - Use `sp_add_jobstep` with `@subsystem = N'TSQL'` for T-SQL steps, `N'PowerShell'` for PowerShell scripts, `N'CmdExec'` for OS commands.
-- Job history is stored in `msdb.dbo.sysjobhistory`. Set the history retention in SQL Agent properties (default 1000 rows per job).
+- Job history is stored in `msdb.dbo.sysjobhistory`. Set the history retention in SQL Agent properties (default 1,000 rows in total and 100 per job).
 - Enable Database Mail before using email notifications. SQL Agent cannot send email without it.
 - For multi-step jobs, set `@on_success_action` and `@on_fail_action` on each step to control flow (1=quit success, 2=quit failure, 3=go next, 4=go step).
+- The rebuild step runs offline. On Enterprise or Developer edition add `WITH (ONLINE = ON)`.
 - SQL Agent must be running. Verify with: `SELECT status FROM sys.dm_server_services WHERE servicename LIKE 'SQL Server Agent%';`

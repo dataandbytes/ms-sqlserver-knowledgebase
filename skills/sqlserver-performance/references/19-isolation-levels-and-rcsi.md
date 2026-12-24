@@ -12,10 +12,10 @@ use_when: You are choosing an isolation level, or considering RCSI to eliminate 
 | READ COMMITTED | No | Yes | Yes | S locks released after read (**default**) |
 | REPEATABLE READ | No | No | Yes | S locks held until commit |
 | SERIALIZABLE | No | No | No | Key-range locks (severe blocking) |
-| SNAPSHOT | No | No | No | Row versioning from tempdb (txn-scoped view) |
+| SNAPSHOT | No | No | No | Row versioning from tempdb (txn-scoped view); needs `ALLOW_SNAPSHOT_ISOLATION ON` |
 | READ COMMITTED SNAPSHOT | No | Yes | Yes | Row versioning, no S locks (RCSI — db option) |
 
-Choosing: mixed OLTP readers+writers → RCSI; long reports alongside OLTP writes → SNAPSHOT; financial conflict prevention → pessimistic (`UPDLOCK + SERIALIZABLE`) or SNAPSHOT with conflict handling; Azure SQL Database → RCSI always on.
+Choosing: mixed OLTP readers+writers → RCSI; long reports alongside OLTP writes → SNAPSHOT; financial conflict prevention → pessimistic (`UPDLOCK + SERIALIZABLE`) or SNAPSHOT with conflict handling; Azure SQL Database → RCSI is on by default.
 
 **RCSI** is the most impactful change for a read-heavy OLTP database: it replaces shared locks on reads with row versioning, so readers and writers never block each other (writers still block writers). No app changes — default READ COMMITTED reads automatically benefit.
 

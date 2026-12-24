@@ -21,9 +21,12 @@ ORDER BY total_cpu_ms DESC;
 -- Wait statistics delta (snapshot → wait → diff)
 SELECT wait_type, waiting_tasks_count, wait_time_ms
 INTO #WaitSnap FROM sys.dm_os_wait_stats
-WHERE wait_type NOT IN ('SLEEP_TASK','WAITFOR','SQLTRACE_BUFFER_FLUSH',
-    'CHECKPOINT_QUEUE','XE_DISPATCHER_WAIT','CXCONSUMER')
-  AND wait_type NOT LIKE 'SLEEP_%';
+WHERE wait_type NOT IN ('WAITFOR','LAZYWRITER_SLEEP','SQLTRACE_BUFFER_FLUSH','SQLTRACE_INCREMENTAL_FLUSH_SLEEP',
+    'CHECKPOINT_QUEUE','XE_DISPATCHER_WAIT','XE_TIMER_EVENT','CXCONSUMER','LOGMGR_QUEUE','DIRTY_PAGE_POLL',
+    'REQUEST_FOR_DEADLOCK_SEARCH','SOS_WORK_DISPATCHER','DISPATCHER_QUEUE_SEMAPHORE','SP_SERVER_DIAGNOSTICS_SLEEP',
+    'ONDEMAND_TASK_QUEUE','FT_IFTS_SCHEDULER_IDLE_WAIT')
+  AND wait_type NOT LIKE 'SLEEP[_]%' AND wait_type NOT LIKE 'BROKER[_]%'
+  AND wait_type NOT LIKE 'HADR[_]%'  AND wait_type NOT LIKE 'QDS[_]%';
 -- ...wait 60+ seconds...
 SELECT c.wait_type,
     c.wait_time_ms - b.wait_time_ms AS delta_ms,

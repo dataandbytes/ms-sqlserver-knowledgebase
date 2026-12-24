@@ -73,3 +73,5 @@ jobs:
           python benchmark/run.py self-test --round 2 --connection "$MSSQL_CONNECTION"
       - name: Check the results of key reporting examples
         run: python scripts/test_query_patterns.py --connection "$MSSQL_CONNECTION;Database=docs"
+      - name: Check the results of key performance examples
+        run: python scripts/test_performance_patterns.py --connection "$MSSQL_CONNECTION;Database=docs"

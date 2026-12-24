@@ -40,4 +40,4 @@ SELECT NEXT VALUE FOR dbo.InvoiceSeq AS NextInvoiceNo;
 - Always name constraints explicitly : unnamed constraints get system-generated names that differ per environment, breaking idempotent scripts.
 - `IDENTITY` is scoped to the table; `SEQUENCE` is scoped to the schema and can be shared.
 - A computed column can be indexed if it is deterministic and precise. `PERSISTED` is only required when it is deterministic but imprecise (float-based).
-- Use `DATETIME2(0)` (seconds precision) not `DATETIME` for new columns : higher precision, no 1900 date quirk.
+- Use `DATETIME2`, not `DATETIME`, for new columns : wider range (year 0001) and exact fractions, where `DATETIME` rounds to about 3 ms. `DATETIME2(0)` keeps whole seconds and rounds; use `DATETIME2(3)` when milliseconds matter.

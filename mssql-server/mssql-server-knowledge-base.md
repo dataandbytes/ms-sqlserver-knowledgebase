@@ -707,7 +707,7 @@ FROM OPENJSON(@json) WITH (id INT '$.id', name NVARCHAR(100) '$.name') j;
 
 -- Store JSON in a column + index a property
 ALTER TABLE Logs.Events ADD Payload NVARCHAR(MAX);
-ALTER TABLE Logs.Events ADD EventType AS JSON_VALUE(Payload, '$.type') PERSISTED;
+ALTER TABLE Logs.Events ADD EventType AS CAST(JSON_VALUE(Payload, '$.type') AS NVARCHAR(100)) PERSISTED;
 CREATE INDEX IX_Events_Type ON Logs.Events (EventType);
 
 -- FOR XML PATH (use only when downstream requires XML)
@@ -759,15 +759,15 @@ EXEC sp_executesql @SQL;
 ## Linked Servers
 
 ```sql
--- Create a linked server and query via OPENQUERY (faster than four-part names)
-EXEC sp_addlinkedserver @server = N'SQLPROD', @srvproduct = N'SQL Server', @datasrc = N'prodsql\PROD01';
+-- Create a linked server and query via OPENQUERY (the whole text runs on the remote server)
+EXEC sp_addlinkedserver @server = N'SQLPROD', @srvproduct = N'', @provider = N'MSOLEDBSQL', @datasrc = N'prodsql\PROD01';
 EXEC sp_addlinkedsrvlogin @rmtsrvname = N'SQLPROD', @useself = N'True';
 
 SELECT * FROM OPENQUERY(SQLPROD, 'SELECT OrderID, OrderDate FROM YourDB.dbo.Orders WHERE OrderDate >= ''2025-01-01''');
--- Four-part name (SELECT * FROM SQLPROD.YourDB.dbo.Orders) pulls the entire table and filters locally : avoid for filtered queries
+-- Four-part name (SELECT * FROM SQLPROD.YourDB.dbo.Orders) may push simple filters or fetch the whole table : check the Remote Query operator in the plan
 ```
 
-Always prefer OPENQUERY over four-part names for filtered distributed queries. Use `MSOLEDBSQL` provider for SQL Server 2022+.
+Prefer OPENQUERY over four-part names for joins, aggregates and complex filters. Use the `MSOLEDBSQL` provider; `SQLNCLI` is not installed with SQL Server 2022 and later.
 
 ---
 
@@ -835,16 +835,17 @@ ALTER DATABASE YourDB SET QUERY_STORE (
 );
 
 -- Top regressed queries (recent avg > 1.5x historical best)
+-- Averages are weighted by executions: a plain AVG counts a quiet hour as much as a busy one
 WITH BestPlan AS (
-    SELECT qsq.query_id, qsp.plan_id, MIN(qsrs.avg_duration) AS best_us,
-           ROW_NUMBER() OVER (PARTITION BY qsq.query_id ORDER BY MIN(qsrs.avg_duration)) AS rn
+    SELECT qsq.query_id, qsp.plan_id, SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions) AS best_us,
+           ROW_NUMBER() OVER (PARTITION BY qsq.query_id ORDER BY SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions)) AS rn
     FROM sys.query_store_query qsq
     JOIN sys.query_store_plan  qsp  ON qsp.query_id = qsq.query_id
     JOIN sys.query_store_runtime_stats qsrs ON qsrs.plan_id = qsp.plan_id
     GROUP BY qsq.query_id, qsp.plan_id
 ),
 Recent AS (
-    SELECT qsp.query_id, qsp.plan_id, AVG(qsrs.avg_duration) AS recent_us
+    SELECT qsp.query_id, qsp.plan_id, SUM(qsrs.avg_duration * qsrs.count_executions) / SUM(qsrs.count_executions) AS recent_us
     FROM sys.query_store_plan qsp
     JOIN sys.query_store_runtime_stats qsrs ON qsrs.plan_id = qsp.plan_id
     JOIN sys.query_store_runtime_stats_interval qsrsi
@@ -857,6 +858,7 @@ SELECT r.query_id, b.plan_id AS best_plan, r.plan_id AS current_plan,
        r.recent_us / NULLIF(b.best_us, 0.0) AS regression_ratio
 FROM Recent r JOIN BestPlan b ON b.query_id = r.query_id AND b.rn = 1
 WHERE r.recent_us > b.best_us * 1.5
+  AND r.plan_id <> b.plan_id   -- same plan but slower: forcing it cannot help
 ORDER BY regression_ratio DESC;
 
 -- Force a known-good plan
@@ -1003,9 +1005,14 @@ JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_
 JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id;
 
 -- Direct reads to a readable secondary
-SELECT * FROM Sales.Orders WITH (NOLOCK);  -- readable secondary allows only snapshot-level reads
+SELECT * FROM Sales.Orders;  -- a readable secondary always uses snapshot isolation and ignores NOLOCK
 -- Set application intent in the connection string:
--- ApplicationIntent=ReadOnly : AG listener routes to readable secondary automatically
+-- ApplicationIntent=ReadOnly : the listener routes to a readable secondary once routing is configured
+-- Read-only routing: not automatic, every replica needs a URL and a list
+ALTER AVAILABILITY GROUP [YourAG] MODIFY REPLICA ON N'Secondary\SQL2' WITH (
+    SECONDARY_ROLE (READ_ONLY_ROUTING_URL = 'TCP://secondary.internal:1433'));
+ALTER AVAILABILITY GROUP [YourAG] MODIFY REPLICA ON N'Primary\SQL1' WITH (
+    PRIMARY_ROLE (READ_ONLY_ROUTING_LIST = (N'Secondary\SQL2')));
 
 -- Contained AG (SQL Server 2022+): AG-level logins and jobs, no dependency on master
 CREATE AVAILABILITY GROUP [YourContainedAG]
@@ -1031,6 +1038,7 @@ EXEC msdb.dbo.sp_add_jobstep @job_name = N'Daily Index Rebuild', @step_name = N'
     @subsystem = N'TSQL', @command = N'ALTER INDEX ALL ON Sales.Orders REBUILD;', @database_name = N'YourDB';
 EXEC msdb.dbo.sp_add_schedule @schedule_name = N'Nightly 2AM', @freq_type = 4, @freq_interval = 1, @active_start_time = 020000;
 EXEC msdb.dbo.sp_attach_schedule @job_name = N'Daily Index Rebuild', @schedule_name = N'Nightly 2AM';
+EXEC msdb.dbo.sp_add_jobserver @job_name = N'Daily Index Rebuild';  -- without a target server the job never runs
 ```
 
 Monitor jobs via `msdb.dbo.sysjobactivity` (running) and `msdb.dbo.sysjobhistory` (history). Enable Database Mail before using email notifications.
@@ -1045,8 +1053,8 @@ SELECT a.val, b.val FROM A JOIN B ON A.id = B.id
 WHERE a.val IS DISTINCT FROM b.val;  -- true when values differ, including NULL vs non-NULL
 
 -- GREATEST / LEAST across multiple columns
-SELECT ProductID, GREATEST(Q1, Q2, Q3, Q4) AS PeakQuarter,
-                  LEAST(Q1, Q2, Q3, Q4)    AS WeakestQuarter
+SELECT ProductID, GREATEST(Q1, Q2, Q3, Q4) AS HighestAmount,
+                  LEAST(Q1, Q2, Q3, Q4)    AS LowestAmount
 FROM Sales.QuarterlySales;
 
 -- DATETRUNC: clean date truncation
@@ -1061,7 +1069,7 @@ FROM Production.Product;
 
 -- GENERATE_SERIES: inline number/date sequences (replaces stacking CTE)
 SELECT value AS N FROM GENERATE_SERIES(1, 100);
-SELECT DATEADD(day, value, '2024-01-01') AS D FROM GENERATE_SERIES(0, 364);
+SELECT DATEADD(day, value, '2024-01-01') AS D FROM GENERATE_SERIES(0, 365);   -- 2024 is a leap year: 366 days
 
 -- XML compression for XML columns
 ALTER TABLE Logs.Events REBUILD WITH (XML_COMPRESSION = ON);
@@ -1070,7 +1078,7 @@ ALTER TABLE Logs.Events REBUILD WITH (XML_COMPRESSION = ON);
 
 -- Contained Availability Groups (see High Availability section)
 
--- APPROX_PERCENTILE_DISC / APPROX_PERCENTILE_CONT (T-Digest approximation)
+-- APPROX_PERCENTILE_DISC / APPROX_PERCENTILE_CONT (approximate)
 SELECT APPROX_PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY Duration) AS p95  -- aggregate: no OVER clause
 FROM Telemetry.RequestLog;
 ```
@@ -1106,7 +1114,7 @@ CREATE VECTOR INDEX IX_ProductEmbeddings_Vector
 GO
 
 -- Only VECTOR_SEARCH uses the index; VECTOR_DISTANCE always scans every row
-DECLARE @qv VECTOR(768) = CAST(@queryVector AS VECTOR(768));
+DECLARE @qv VECTOR(768) = '[0.015, -0.031, 0.887, ...]';   -- variables do not survive GO
 -- Azure SQL Database drops TOP_N and uses SELECT TOP (10) WITH APPROXIMATE instead
 SELECT pe.ProductID, s.distance
 FROM VECTOR_SEARCH(
@@ -1144,7 +1152,7 @@ FROM Production.Product WHERE IsActive = 1;
 | Key Lookup on high-row-count seek | Add SELECT columns to NCI INCLUDE list |
 | Index fragmentation always triggering REBUILD | Skip < 5% fragmented or < 1,000 page indexes |
 | Stats staleness on large tables (compat < 130) | Upgrade to compat 130+ for dynamic auto-update threshold |
-| Single large DELETE bloating the log | Chunk with `DELETE TOP (5000)` in a WHILE loop |
+| Single large DELETE bloating the log | Chunk with `DELETE TOP (4000)` in a WHILE loop |
 | MERGE without OUTPUT makes errors hard to debug | Add `OUTPUT $action, INSERTED.*, DELETED.*` |
 | FOR JSON AUTO in production | Use FOR JSON PATH : AUTO changes shape when aliases change |
 | Dynamic SQL with string concatenation of user input | Always use sp_executesql with parameters |

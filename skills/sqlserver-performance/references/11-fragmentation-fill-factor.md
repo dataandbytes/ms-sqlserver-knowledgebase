@@ -24,6 +24,8 @@ ALTER INDEX IX_Orders_CustomerID ON dbo.Orders REORGANIZE;             -- online
 ALTER INDEX IX_Orders_CustomerID ON dbo.Orders REBUILD WITH (ONLINE = ON);  -- full defrag + FULLSCAN stats
 ```
 
+`ONLINE = ON` needs Enterprise or Developer edition (or Azure SQL); on Standard edition leave it out and rebuild in a quiet period.
+
 **REBUILD updates statistics** (FULLSCAN-equivalent); **REORGANIZE does not** — run `UPDATE STATISTICS` separately afterward if stats are stale.
 
 **Fill factor** sets leaf-page fullness at build/rebuild time only (pages fill naturally afterward):

@@ -20,9 +20,9 @@ WHERE OBJECT_NAME(i.object_id) = 'Orders' AND i.index_id > 1
 ORDER BY ISNULL(us.user_seeks + us.user_scans + us.user_lookups, 0) ASC;
 ```
 
-An index with `user_updates` in the millions and `user_seeks = 0` is pure overhead — evaluate dropping it.
+An index with `user_updates` in the millions and `user_seeks = 0` is pure overhead — evaluate dropping it, unless it enforces a primary key or unique constraint.
 
-**Find duplicate indexes** (same leading column):
+**Find overlapping indexes.** The query lists pairs with the same first key column. They are only candidates: compare the remaining keys, INCLUDE columns, filter and uniqueness before dropping one.
 
 ```sql
 SELECT t.name AS TableName, i1.name AS Index1, i2.name AS Index2

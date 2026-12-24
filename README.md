@@ -99,7 +99,7 @@ flowchart LR
 | Links and skill format | Broken links, missing topics | [check_docs.py](scripts/check_docs.py) |
 | Parse | Bad syntax, reserved words, invalid options | `SET PARSEONLY ON`, so nothing runs |
 | Compile | System-view columns that do not exist | `sp_describe_first_result_set` |
-| Compare results | SQL that runs and returns wrong rows | [test_query_patterns.py](scripts/test_query_patterns.py) runs six reporting examples on awkward data |
+| Compare results | SQL that runs and returns wrong rows | [test_query_patterns.py](scripts/test_query_patterns.py) runs six reporting examples on awkward data; [test_performance_patterns.py](scripts/test_performance_patterns.py) runs five maintenance examples and checks that no rows are lost and no table is locked |
 | Execute | Wrong results, features that conflict | [test_power_bi.py](scripts/test_power_bi.py) builds a star schema, runs the topics, checks 15 results and rolls everything back |
 
 ## What is not proven

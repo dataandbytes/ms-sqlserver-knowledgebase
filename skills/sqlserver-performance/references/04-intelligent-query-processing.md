@@ -6,7 +6,7 @@ use_when: You are using or disabling IQP features, or wondering why a plan self-
 
 # Intelligent Query Processing (IQP)
 
-Optimizer features (SQL Server 2017–2022) that learn from execution and self-correct. Most need a specific compatibility level and Query Store.
+Optimizer features (SQL Server 2017–2025) that learn from execution and self-correct. Most need a specific compatibility level and Query Store.
 
 | Feature | Min compat | What it does |
 |---|---|---|
@@ -17,6 +17,7 @@ Optimizer features (SQL Server 2017–2022) that learn from execution and self-c
 | DOP Feedback | 160 | Lowers MAXDOP for queries that don't benefit |
 | CE Feedback | 160 | Corrects CE assumptions on repeated executions |
 | Parameter-Sensitive Plan Optimization (PSPO) | 160 | Multiple plan variants for skewed parameter distributions |
+| Optional Parameter Plan Optimization (OPPO) | 170 (2025) | Separate plans for `@p IS NULL OR col = @p` filters, with and without a value |
 
 If spills persist despite MGHF, the statistics are stale — fix the statistics rather than relying on feedback. An Adaptive Join operator chooses its algorithm at runtime; if it appears and the query is slow, check whether the row-count threshold is crossed inconsistently (unstable statistics).
 

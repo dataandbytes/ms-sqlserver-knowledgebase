@@ -20,7 +20,7 @@ use_when: Quick reference for known T-SQL pitfalls when reviewing or debugging c
 | Key Lookup on high-row-count seek | Add SELECT columns to NCI `INCLUDE` list |
 | Index fragmentation always triggering REBUILD | Skip indexes < 5% fragmented or < 1,000 pages |
 | Stats staleness on large tables (compat < 130) | Upgrade to compat 130+ for dynamic auto-update threshold |
-| Single large DELETE bloating the log | Chunk with `DELETE TOP (5000)` in a WHILE loop |
+| Single large DELETE bloating the log | Chunk with `DELETE TOP (4000)` in a WHILE loop |
 | MERGE without OUTPUT makes errors hard to diagnose | Add `OUTPUT $action, INSERTED.*, DELETED.*` |
 | `FOR JSON AUTO` in production | Use `FOR JSON PATH` : AUTO breaks when aliases change |
 | Dynamic SQL with string concatenation of user input | Always use `sp_executesql` with parameters |

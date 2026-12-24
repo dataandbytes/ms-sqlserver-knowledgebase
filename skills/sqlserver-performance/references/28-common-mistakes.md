@@ -19,4 +19,4 @@ use_when: You want a quick checklist of frequent performance anti-patterns and t
 | Table variable cardinality fixed at 1 row | Upgrade to compat 150 for deferred compilation |
 | Hash/sort spills to tempdb | Fix statistics so the memory grant is sized correctly; row-mode MGF (2019+) auto-adjusts |
 | NOLOCK as a deadlock fix | Deadlocks need lock ordering or RCSI — NOLOCK does not prevent them |
-| Single large DELETE bloating the log | Chunk with `DELETE TOP (5000)` in a WHILE loop |
+| Single large DELETE bloating the log | Chunk with `DELETE TOP (4000)` in a WHILE loop |
