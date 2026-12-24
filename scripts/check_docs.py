@@ -13,6 +13,9 @@ Fence tags, written after ```sql:
 Variables a snippet leaves undeclared (for example @CustomerID supplied by the
 caller) are treated as placeholders and declared automatically.
 
+On SQL Server 2025, connect to a database that has PREVIEW_FEATURES = ON, or the
+vector index examples will not parse.
+
 Usage:
     python scripts/check_docs.py --links-only
     python scripts/check_docs.py --connection "Driver={ODBC Driver 17 for SQL Server};Server=localhost;Database=tempdb;Trusted_Connection=yes"
@@ -31,6 +34,9 @@ ANY_FENCE = re.compile(r"^```.*?^```", re.M | re.S)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?$", re.I | re.M)
 UNDECLARED = re.compile(r'Must declare the scalar variable "(@\w+)"')
+# SQL Server on Linux rejects these valid Windows-only features while parsing:
+# 16202 = unsupported option such as CODEPAGE, 7222 = non-SQL Server linked server
+LINUX_ONLY_ERRORS = re.compile(r"\((16202|7222)\)")
 YEAR_TO_MAJOR = {"2017": 14, "2019": 15, "2022": 16, "2025": 17}
 
 
@@ -64,6 +70,8 @@ def parse_error(cursor, batch):
             return None
         except pyodbc.Error as exc:
             message = str(exc.args[-1])
+            if LINUX_ONLY_ERRORS.search(message):
+                return None
             missing = UNDECLARED.search(message)
             if missing and missing.group(1) not in declared:
                 declared.append(missing.group(1))

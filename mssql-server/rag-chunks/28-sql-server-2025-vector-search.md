@@ -29,6 +29,7 @@ ORDER BY distance ASC;
 
 -- DiskANN vector index: approximate nearest neighbor (ANN), a preview feature in SQL Server 2025
 ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;
+GO
 CREATE VECTOR INDEX IX_ProductEmbeddings_Vector
     ON dbo.ProductEmbeddings (Embedding)
     WITH (METRIC = 'cosine', TYPE = 'diskann');

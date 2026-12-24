@@ -112,7 +112,8 @@ labeled inline (e.g., "2022+", "2019+").
 
 `scripts/check_docs.py` sends every SQL example to a real SQL Server for parsing, compiles the
 system-view queries to confirm that their columns exist, and checks that links resolve. It does not
-run the examples or check their results. GitHub Actions runs it on every push and pull request.
+run the examples or check their results. GitHub Actions runs it on every pull request
+and on pushes to `main`.
 
 ```
 pip install pyodbc

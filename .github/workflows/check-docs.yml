@@ -2,6 +2,7 @@ name: Check docs
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -27,7 +28,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       MSSQL_CONNECTION: >-
-        Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=tempdb;UID=sa;PWD=Ci-Only-Passw0rd;TrustServerCertificate=yes
+        Driver={ODBC Driver 18 for SQL Server};Server=localhost;UID=sa;PWD=Ci-Only-Passw0rd;TrustServerCertificate=yes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,5 +50,18 @@ jobs:
             sleep 3
           done
           echo "SQL Server did not start" && exit 1
+      - name: Create a scratch database
+        run: |
+          python - <<'EOF'
+          import os
+          import pyodbc
+
+          cursor = pyodbc.connect(os.environ["MSSQL_CONNECTION"], autocommit=True).cursor()
+          cursor.execute("CREATE DATABASE docs")
+          if "${{ matrix.sqlserver }}" == "2025":
+              cursor.execute("USE docs")
+              cursor.execute("ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON")
+          print(cursor.execute("SELECT @@VERSION").fetchone()[0])
+          EOF
       - name: Check links and SQL examples
-        run: python scripts/check_docs.py
+        run: python scripts/check_docs.py --connection "$MSSQL_CONNECTION;Database=docs"
