@@ -16,11 +16,14 @@ UPDATE b SET Age = (SELECT MeanAge FROM #MeanStats)
 FROM #Base b WHERE b.Age IS NULL;
 
 -- Median imputation (PERCENTILE_CONT returns interpolated median)
-UPDATE b SET Age = (
-    SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY Age)
+-- PERCENTILE_CONT is a window function in T-SQL: it needs OVER (), and DISTINCT reduces it to one row
+UPDATE b SET Age = m.MedianAge
+FROM #Base b
+CROSS JOIN (
+    SELECT DISTINCT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY Age) OVER () AS MedianAge
     FROM #Base WHERE Split = 'train' AND Age IS NOT NULL
-)
-FROM #Base b WHERE b.Age IS NULL;
+) m
+WHERE b.Age IS NULL;
 
 -- Mode imputation (most frequent value)
 UPDATE b SET Category = (
@@ -33,7 +36,7 @@ FROM #Base b WHERE b.Category IS NULL;
 -- Forward fill (carry last non-NULL value forward in time series)
 -- SQL Server 2022+: LAST_VALUE with IGNORE NULLS
 SELECT EntityID, EventDate,
-       LAST_VALUE(Score IGNORE NULLS) OVER (
+       LAST_VALUE(Score) IGNORE NULLS OVER (
            PARTITION BY EntityID ORDER BY EventDate
            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
        ) AS Score_Filled

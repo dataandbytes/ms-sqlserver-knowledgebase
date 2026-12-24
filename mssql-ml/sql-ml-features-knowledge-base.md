@@ -254,7 +254,7 @@ SELECT
     DATEPART(month, OrderDate)      AS MonthOfYear,
     DATEPART(quarter, OrderDate)    AS Quarter,
     DATEPART(hour, OrderTime)       AS HourOfDay,
-    CASE WHEN DATEPART(weekday, OrderDate) IN (1, 7) THEN 1 ELSE 0 END AS IsWeekend
+    CASE WHEN (DATEPART(weekday, OrderDate) + @@DATEFIRST - 2) % 7 >= 5 THEN 1 ELSE 0 END AS IsWeekend  -- Sat/Sun under any DATEFIRST
 FROM Sales.Orders;
 -- Note: DATEPART(weekday) is affected by @@DATEFIRST.
 -- Use DATENAME(weekday, date) for a stable string, or set @@DATEFIRST 1 for ISO (Monday=1).
@@ -414,7 +414,7 @@ GROUP BY Category ORDER BY cnt DESC;
 -- Requires PARTITION BY to avoid bleeding across entities
 SELECT
     SensorID, ReadingTime, Temperature,
-    LAST_VALUE(Temperature IGNORE NULLS) OVER (  -- SQL Server 2022+
+    LAST_VALUE(Temperature) IGNORE NULLS OVER (  -- SQL Server 2022+
         PARTITION BY SensorID
         ORDER BY ReadingTime
         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
@@ -472,7 +472,7 @@ SELECT
         ELSE 'test'
     END AS SplitLabel
 FROM Sales.Customers;
--- Gotcha: HASHBYTES on NULL returns NULL → those customers land in no split. Filter them first.
+-- Gotcha: HASHBYTES on NULL returns NULL → those customers fall through to ELSE (test). Filter them first.
 ```
 
 ### Time-based split (required for temporal data)
@@ -578,7 +578,9 @@ SELECT CustomerID, OrderDate,
 FROM Sales.Orders;
 
 -- CORRECT: LAG only — it looks backward
-LAG(OrderDate, 1) OVER (PARTITION BY CustomerID ORDER BY OrderDate) AS PrevOrderDate
+SELECT CustomerID, OrderDate,
+       LAG(OrderDate, 1) OVER (PARTITION BY CustomerID ORDER BY OrderDate) AS PrevOrderDate
+FROM Sales.Orders;
 
 -- Use temporal tables for point-in-time feature lookups
 SELECT p.ProductID, p.Price

@@ -21,7 +21,7 @@ ALTER INDEX CCI_FactSales ON dbo.FactSales
 -- Rowgroup health check
 SELECT rg.state_desc, rg.total_rows, rg.deleted_rows,
        rg.size_in_bytes / 1024 / 1024 AS size_mb
-FROM sys.column_store_row_groups rg
+FROM sys.dm_db_column_store_row_group_physical_stats rg
 WHERE rg.object_id = OBJECT_ID('dbo.FactSales')
 ORDER BY rg.state_desc, rg.total_rows DESC;
 ```

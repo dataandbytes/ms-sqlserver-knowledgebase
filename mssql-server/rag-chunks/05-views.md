@@ -16,6 +16,7 @@ SELECT c.CustomerID, c.Name, c.Email,
 FROM Sales.Customers c
 LEFT JOIN Sales.Orders o ON o.CustomerID = c.CustomerID
 GROUP BY c.CustomerID, c.Name, c.Email;
+GO
 
 -- Indexed (materialized) view : results stored on disk, auto-maintained
 CREATE OR ALTER VIEW Sales.DailySalesSummary
@@ -25,9 +26,11 @@ SELECT CAST(OrderDate AS DATE) AS OrderDay,
        SUM(TotalAmount) AS Revenue
 FROM Sales.Orders
 GROUP BY CAST(OrderDate AS DATE);
+GO
 
 CREATE UNIQUE CLUSTERED INDEX IX_DailySalesSummary
     ON Sales.DailySalesSummary (OrderDay);
+GO
 
 -- WITH CHECK OPTION: rejects inserts/updates that would violate the view's WHERE
 CREATE OR ALTER VIEW Sales.ActiveOrders AS

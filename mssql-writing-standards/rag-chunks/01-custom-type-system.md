@@ -26,11 +26,13 @@ CREATE TABLE Sales.Customer (
     CreatedAt    dbo.Timestamp  DEFAULT SYSDATETIME(),
     CONSTRAINT PK_Customer PRIMARY KEY (CustomerNo)
 );
+GO
 
 -- Use in procedure parameters
 CREATE OR ALTER PROCEDURE Sales.FindCustomerByEmail
     @Email dbo.Email
-AS ...
+AS
+    SELECT CustomerNo, FullName FROM Sales.Customer WHERE Email = @Email;
 ```
 
 **Why this matters:**

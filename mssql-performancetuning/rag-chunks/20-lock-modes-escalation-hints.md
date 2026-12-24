@@ -40,6 +40,6 @@ COMMIT;
 -- Prevent phantom inserts (check-then-insert)
 BEGIN TRANSACTION;
     IF NOT EXISTS (SELECT 1 FROM dbo.Customer WITH (UPDLOCK, HOLDLOCK) WHERE Email = @Email)
-        INSERT INTO dbo.Customer (Email, ...) VALUES (@Email, ...);
+        INSERT INTO dbo.Customer (Email, FullName) VALUES (@Email, @FullName);
 COMMIT;
 ```

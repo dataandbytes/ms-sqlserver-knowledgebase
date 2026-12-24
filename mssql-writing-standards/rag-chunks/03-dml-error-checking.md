@@ -8,8 +8,8 @@ use_when: Writing INSERT/UPDATE/DELETE inside a stored procedure and needing to 
 
 The pattern reads `@@ROWCOUNT` and `@@ERROR` together in a single `SELECT` immediately after every DML statement:
 
-```sql
-UPDATE Sales.Order SET Status = 'Shipped', ShippedAt = SYSDATETIME()
+```sql fragment
+UPDATE Sales.[Order] SET Status = 'Shipped', ShippedAt = SYSDATETIME()
 WHERE OrderNo = @OrderNo AND CustomerNo = @CustomerNo;
 SELECT @RowCnt = @@ROWCOUNT, @ErrNo = @@ERROR;
 IF @ErrNo <> 0 OR @RowCnt = 0 GOTO ERROR_TRX;
@@ -18,7 +18,7 @@ IF @ErrNo <> 0 OR @RowCnt = 0 GOTO ERROR_TRX;
 **Why a single `SELECT`:**
 `@@ERROR` is cleared to 0 by the very next statement. If you read them separately:
 
-```sql
+```sql fragment
 -- WRONG — @@ERROR is 0 by the time you read it
 UPDATE ...;
 SET @RowCnt = @@ROWCOUNT;    -- this clears @@ERROR
@@ -27,7 +27,7 @@ SET @ErrNo  = @@ERROR;       -- always reads 0
 
 **Full pattern in context:**
 
-```sql
+```sql fragment
 -- Inside _trx procedure, after BEGIN TRANSACTION
 INSERT INTO Sales.OrderLine (OrderNo, CustomerNo, ProductNo, Qty, UnitPrice)
 VALUES (@OrderNo, @CustomerNo, @ProductNo, @Qty, @UnitPrice);

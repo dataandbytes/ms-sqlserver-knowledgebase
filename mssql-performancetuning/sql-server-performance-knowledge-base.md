@@ -419,8 +419,8 @@ CROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp
 ORDER BY qs.last_execution_time DESC;
 
 -- Find a specific stored procedure's plan
-SELECT qp.query_plan, qs.execution_count,
-       qs.total_worker_time / qs.execution_count / 1000 AS avg_cpu_ms
+SELECT qp.query_plan, ps.execution_count,
+       ps.total_worker_time / ps.execution_count / 1000 AS avg_cpu_ms
 FROM sys.dm_exec_procedure_stats ps
 CROSS APPLY sys.dm_exec_query_plan(ps.plan_handle) qp
 CROSS APPLY sys.dm_exec_sql_text(ps.sql_handle)    st
@@ -561,14 +561,16 @@ CROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp
 WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%PlanAffectingConvert%'
 ORDER BY avg_reads DESC;
 
--- Example that triggers PlanAffectingConvert — column is INT, param passed as VARCHAR
--- BAD:
-DECLARE @cid VARCHAR(10) = '42';
-SELECT * FROM dbo.Orders WHERE CustomerID = @cid; -- implicit INT→VARCHAR conversion, forces scan
+-- Example that triggers PlanAffectingConvert — column is VARCHAR, param passed as NVARCHAR
+-- NVARCHAR has higher type precedence, so SQL Server converts the column, not the parameter
+-- BAD: scans under SQL_* collations; Windows collations fall back to a costlier dynamic seek
+DECLARE @acct_bad NVARCHAR(20) = N'AC-0042';
+SELECT * FROM dbo.Orders WHERE AccountNumber = @acct_bad;
 
 -- GOOD: match the type
-DECLARE @cid INT = 42;
-SELECT * FROM dbo.Orders WHERE CustomerID = @cid; -- seeks normally
+DECLARE @acct_good VARCHAR(20) = 'AC-0042';
+SELECT * FROM dbo.Orders WHERE AccountNumber = @acct_good; -- seeks normally
+-- An INT column compared to a VARCHAR param still seeks: the param is converted to INT
 ```
 
 ### Cardinality Estimation
@@ -614,18 +616,17 @@ WHERE st.text LIKE '%uspGetCustomerOrders%'
 -- Check which IQP features are active
 SELECT name, compatibility_level FROM sys.databases WHERE name = DB_NAME();
 SELECT name, value FROM sys.database_scoped_configurations
-WHERE name IN ('DEFERRED_COMPILATION_TV','BATCH_MODE_ADAPTIVE_JOINS','MEMORY_GRANT_FEEDBACK');
+WHERE name IN ('DEFERRED_COMPILATION_TV','BATCH_MODE_ADAPTIVE_JOINS',
+               'BATCH_MODE_MEMORY_GRANT_FEEDBACK','ROW_MODE_MEMORY_GRANT_FEEDBACK');
 
--- Find plans where Memory Grant Feedback has adjusted a grant
-SELECT qsp.plan_id, qsp.query_plan_hash, qsp.is_feedback_adjusted_grant,
-       qsrs.avg_query_max_used_memory * 8 / 1024 AS avg_max_grant_mb
-FROM sys.query_store_plan qsp
-JOIN sys.query_store_runtime_stats qsrs ON qsrs.plan_id = qsp.plan_id
-WHERE qsp.is_feedback_adjusted_grant = 1;
+-- Find plans that feedback has adjusted (SQL Server 2022+, Query Store enabled)
+SELECT qsp.plan_id, qsp.query_plan_hash, f.feature_desc, f.state_desc, f.feedback_data
+FROM sys.query_store_plan_feedback f
+JOIN sys.query_store_plan qsp ON qsp.plan_id = f.plan_id;
 
 -- Disable specific features when they cause problems
 SELECT * FROM dbo.Orders OPTION (USE HINT ('DISABLE_BATCH_MODE_ADAPTIVE_JOINS'));
-SELECT * FROM dbo.Orders OPTION (USE HINT ('DISABLE_QUERY_PLAN_FEEDBACK'));
+SELECT * FROM dbo.Orders OPTION (USE HINT ('DISABLE_ROW_MODE_MEMORY_GRANT_FEEDBACK'));
 ALTER DATABASE SCOPED CONFIGURATION SET DEFERRED_COMPILATION_TV = OFF;
 ```
 
@@ -1224,9 +1225,10 @@ SELECT s.session_id, s.status, s.open_transaction_count,
        s.login_name, s.program_name, s.host_name,
        SUBSTRING(st.text, 1, 200) AS current_or_last_stmt
 FROM sys.dm_exec_sessions s
-LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id
+LEFT JOIN sys.dm_exec_requests r    ON r.session_id = s.session_id
+LEFT JOIN sys.dm_exec_connections c ON c.session_id = s.session_id
 OUTER APPLY sys.dm_exec_sql_text(
-    ISNULL(r.sql_handle, s.last_request_sql_handle)) st
+    ISNULL(r.sql_handle, c.most_recent_sql_handle)) st
 WHERE s.session_id = @blocking_session_id;
 
 -- Head-of-chain blocker: find the root session causing cascading blocks
@@ -1380,10 +1382,11 @@ SELECT * FROM dbo.Orders WHERE OrderDate >= '2025-01-01' AND OrderDate < '2026-0
 
 ```sql
 -- Check log space usage and recovery model
-SELECT name, recovery_model_desc,
-       log_size_mb  = size * 8.0 / 1024,
-       log_used_mb  = FILEPROPERTY(name, 'SpaceUsed') * 8.0 / 1024
-FROM sys.databases WHERE name = DB_NAME();
+SELECT d.name, d.recovery_model_desc,
+       log_size_mb = u.total_log_size_in_bytes / 1048576.0,
+       log_used_mb = u.used_log_space_in_bytes / 1048576.0
+FROM sys.databases d CROSS JOIN sys.dm_db_log_space_usage u
+WHERE d.database_id = DB_ID();
 
 -- VLF count: ideal < 100, > 1,000 is problematic (slow recovery + log write overhead)
 DBCC LOGINFO;
@@ -1462,14 +1465,14 @@ CROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp
 WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%PlanAffectingConvert%'
 ORDER BY avg_reads DESC;
 
--- Example of an implicit conversion: column is INT, parameter is VARCHAR
--- BEFORE (forces scan + convert on every row):
-DECLARE @cid VARCHAR(10) = '42';
-SELECT * FROM dbo.Orders WHERE CustomerID = @cid;
+-- Example of an implicit conversion: column is VARCHAR, parameter is NVARCHAR
+-- BEFORE (converts the column on every row under SQL_* collations):
+DECLARE @acct_bad NVARCHAR(20) = N'AC-0042';
+SELECT * FROM dbo.Orders WHERE AccountNumber = @acct_bad;
 
 -- AFTER (matches column type → seek):
-DECLARE @cid INT = 42;
-SELECT * FROM dbo.Orders WHERE CustomerID = @cid;
+DECLARE @acct_good VARCHAR(20) = 'AC-0042';
+SELECT * FROM dbo.Orders WHERE AccountNumber = @acct_good;
 ```
 
 ---
@@ -1544,12 +1547,13 @@ OPTION (OPTIMIZE FOR (@CustomerID UNKNOWN));
 
 ```sql
 -- When 80% of calls are for the 5 VIP customers, rest is long tail
--- One proc optimized for high-volume (small result set → Nested Loops)
+-- One proc for the VIPs (many rows each → Hash Match / scan)
 CREATE PROCEDURE dbo.GetOrders_VIP @CustomerID INT AS
     SELECT OrderID, OrderDate FROM dbo.Orders WHERE CustomerID = @CustomerID
-    OPTION (OPTIMIZE FOR (@CustomerID = 1));  -- sniff a representative high-volume value
+    OPTION (OPTIMIZE FOR (@CustomerID = 1));  -- a representative high-volume customer
+GO
 
--- One proc for long-tail (large result set → Hash Match)
+-- One proc for the long tail (few rows each → Nested Loops)
 CREATE PROCEDURE dbo.GetOrders_General @CustomerID INT AS
     SELECT OrderID, OrderDate FROM dbo.Orders WHERE CustomerID = @CustomerID
     OPTION (RECOMPILE);

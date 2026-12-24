@@ -23,7 +23,7 @@ SELECT
     ERROR_NUMBER()    AS ErrNo,
     ERROR_SEVERITY()  AS Severity,
     ERROR_STATE()     AS State,
-    ERROR_PROCEDURE() AS Proc,
+    ERROR_PROCEDURE() AS ProcName,
     ERROR_LINE()      AS Line,
     ERROR_MESSAGE()   AS Msg;
 

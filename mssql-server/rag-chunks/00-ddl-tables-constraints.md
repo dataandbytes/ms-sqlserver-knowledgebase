@@ -31,13 +31,13 @@ IF NOT EXISTS (SELECT 1 FROM sys.columns
 ALTER TABLE Production.Product ADD
     FullLabel AS (SKU + ' - ' + Name) PERSISTED;
 
--- Sequence (shared counter across tables, no gaps on rollback)
-CREATE SEQUENCE dbo.InvoiceSeq START WITH 100000 INCREMENT BY 1 CYCLE = OFF;
+-- Sequence (shared counter across tables; like IDENTITY, a rollback leaves gaps)
+CREATE SEQUENCE dbo.InvoiceSeq START WITH 100000 INCREMENT BY 1 NO CYCLE;
 SELECT NEXT VALUE FOR dbo.InvoiceSeq AS NextInvoiceNo;
 ```
 
 **Key rules:**
 - Always name constraints explicitly : unnamed constraints get system-generated names that differ per environment, breaking idempotent scripts.
 - `IDENTITY` is scoped to the table; `SEQUENCE` is scoped to the schema and can be shared.
-- `PERSISTED` computed columns can be indexed; non-persisted cannot.
+- A computed column can be indexed if it is deterministic and precise. `PERSISTED` is only required when it is deterministic but imprecise (float-based).
 - Use `DATETIME2(0)` (seconds precision) not `DATETIME` for new columns : higher precision, no 1900 date quirk.

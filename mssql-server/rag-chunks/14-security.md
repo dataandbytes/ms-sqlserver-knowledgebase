@@ -14,6 +14,7 @@ CREATE ROLE  ReportReader;
 GRANT SELECT ON SCHEMA::Reporting TO ReportReader;
 ALTER ROLE ReportReader ADD MEMBER AppUser;
 DENY SELECT ON Sales.Orders TO AppUser;   -- DENY overrides GRANT
+GO
 
 -- Row-Level Security: filter rows by tenant from session context
 CREATE FUNCTION Security.fn_TenantFilter (@TenantID INT)
@@ -22,6 +23,7 @@ RETURNS TABLE WITH SCHEMABINDING AS RETURN (
     WHERE @TenantID = CAST(SESSION_CONTEXT(N'TenantID') AS INT)
        OR IS_ROLEMEMBER('db_owner') = 1
 );
+GO
 CREATE SECURITY POLICY Sales.TenantPolicy
 ADD FILTER PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders,
 ADD BLOCK  PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders AFTER INSERT
@@ -38,12 +40,13 @@ ALTER TABLE Sales.Customers ALTER COLUMN Phone
 GRANT UNMASK TO PrivilegedReportUser;
 
 -- TDE: encrypt the data file at rest
+-- Run the next two statements in master, then the rest in the database to encrypt
 CREATE MASTER KEY ENCRYPTION BY PASSWORD = 'StrongKeyPass1!';
 CREATE CERTIFICATE TDECert WITH SUBJECT = 'TDE Certificate';
 CREATE DATABASE ENCRYPTION KEY WITH ALGORITHM = AES_256
     ENCRYPTION BY SERVER CERTIFICATE TDECert;
 ALTER DATABASE YourDB SET ENCRYPTION ON;
-SELECT name, encryption_state_desc, percent_complete
+SELECT DB_NAME(database_id) AS database_name, encryption_state_desc, percent_complete
 FROM sys.dm_database_encryption_keys;
 ```
 

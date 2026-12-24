@@ -9,7 +9,7 @@ use_when: Quick reference for known T-SQL pitfalls when reviewing or debugging c
 | Mistake | Fix |
 |---|---|
 | Non-SARGable WHERE (`YEAR(col) = 2024`) | Range predicate: `col >= '2024-01-01' AND col < '2025-01-01'` |
-| Implicit type conversion in WHERE (column INT, param VARCHAR) | Match parameter type to column type exactly |
+| Implicit type conversion in WHERE (column VARCHAR, param NVARCHAR) | Match parameter type to column type exactly |
 | `NOLOCK` everywhere "for performance" | Enable RCSI : consistent reads without shared lock overhead |
 | CTE referenced twice (scans source twice) | Materialize into a `#temp` table |
 | Scalar UDF in WHERE clause (prevents parallelism) | Replace with inline TVF + CROSS APPLY |

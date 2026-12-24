@@ -23,7 +23,7 @@ CE predicts how many rows each operator returns. Wrong estimates cause wrong joi
 
 ```sql
 -- Force legacy CE to test a regression
-SELECT ... OPTION (USE HINT ('FORCE_LEGACY_CARDINALITY_ESTIMATION'));          -- one query
+SELECT * FROM dbo.Orders OPTION (USE HINT ('FORCE_LEGACY_CARDINALITY_ESTIMATION'));          -- one query
 ALTER DATABASE SCOPED CONFIGURATION SET LEGACY_CARDINALITY_ESTIMATION = ON;    -- whole database
 ```
 

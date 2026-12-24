@@ -36,7 +36,7 @@ SELECT OrderID,
     ((DATEPART(weekday,OrderDate)+@@DATEFIRST-2)%7)+1 AS DayOfWeek_ISO,  -- 1=Mon, 7=Sun always
     MONTH(OrderDate)                              AS OrderMonth,
     DATEPART(quarter, OrderDate)                  AS OrderQuarter,
-    CASE WHEN DATEPART(weekday,OrderDate) IN (1,7) THEN 1 ELSE 0 END AS IsWeekend
+    CASE WHEN (DATEPART(weekday, OrderDate) + @@DATEFIRST - 2) % 7 >= 5 THEN 1 ELSE 0 END AS IsWeekend  -- Sat/Sun under any DATEFIRST
 FROM Sales.Orders;
 ```
 

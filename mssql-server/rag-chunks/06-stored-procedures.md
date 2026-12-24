@@ -11,6 +11,7 @@ use_when: Creating a stored procedure, passing a set of rows as input via TVP, o
 CREATE TYPE Sales.OrderLineType AS TABLE (
     ProductID INT NOT NULL, Qty INT NOT NULL, UnitPrice DECIMAL(10,2) NOT NULL
 );
+GO
 
 CREATE OR ALTER PROCEDURE Sales.PlaceOrder
     @CustomerID INT,
@@ -33,11 +34,13 @@ AS BEGIN
         THROW;
     END CATCH;
 END;
+GO
 
 -- EXECUTE AS: run with a fixed security context
 CREATE OR ALTER PROCEDURE Reporting.GetAllOrders
     WITH EXECUTE AS 'ReportingUser'
 AS SELECT * FROM Sales.Orders;
+GO
 
 -- Parameter sniffing fix (query-level, not whole procedure)
 SELECT OrderID, OrderDate FROM Sales.Orders

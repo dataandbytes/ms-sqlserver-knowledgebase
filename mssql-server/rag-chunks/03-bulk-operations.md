@@ -22,7 +22,7 @@ WITH (
 
 -- OPENROWSET BULK with format file (complex delimited files)
 SELECT *
-FROM OPENROWSET BULK '\\fileserver\data\orders.xml',
+FROM OPENROWSET(BULK '\\fileserver\data\orders.xml',
     FORMATFILE = '\\fileserver\format\orders.fmt'
 ) AS ord;
 

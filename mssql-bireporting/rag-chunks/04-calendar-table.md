@@ -28,7 +28,7 @@ WITH N1  AS (SELECT 1 AS n UNION ALL SELECT 1),
      N2  AS (SELECT 1 AS n FROM N1 a, N1 b),
      N4  AS (SELECT 1 AS n FROM N2 a, N2 b),
      N8  AS (SELECT 1 AS n FROM N4 a, N4 b),
-     Nums AS (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n FROM N8 a, N4 b)
+     Nums AS (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS n FROM N8 a, N8 b)  -- 65,536 rows
 INSERT INTO dbo.Calendar (DateKey, DayOfWeek, WeekNo, MonthNo, QuarterNo, Year,
                           FiscalYear, IsWeekend, MonthStart, QuarterStart, FiscalYearStart)
 SELECT
@@ -38,7 +38,7 @@ SELECT
     DATEPART(iso_week, d),
     MONTH(d), DATEPART(quarter, d), YEAR(d),
     CASE WHEN MONTH(d) >= 7 THEN YEAR(d) ELSE YEAR(d)-1 END,
-    CASE WHEN DATEPART(weekday,d) IN (1,7) THEN 1 ELSE 0 END,
+    CASE WHEN (DATEPART(weekday, d) + @@DATEFIRST - 2) % 7 >= 5 THEN 1 ELSE 0 END,  -- Sat/Sun under any DATEFIRST
     DATEADD(month, DATEDIFF(month,0,d), 0),
     DATEADD(quarter, DATEDIFF(quarter,0,d), 0),
     DATEFROMPARTS(CASE WHEN MONTH(d)>=7 THEN YEAR(d) ELSE YEAR(d)-1 END, 7, 1)

@@ -20,6 +20,7 @@ CREATE OR ALTER FUNCTION dbo.ColumnExists_fn (
         ) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END
     );
 END;
+GO
 
 CREATE OR ALTER FUNCTION dbo.TableExists_fn (
     @TableName NVARCHAR(128)
@@ -29,6 +30,7 @@ CREATE OR ALTER FUNCTION dbo.TableExists_fn (
             THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END
     );
 END;
+GO
 
 CREATE OR ALTER FUNCTION dbo.ForeignKeyExists_fn (
     @FKName NVARCHAR(128)
@@ -39,16 +41,20 @@ CREATE OR ALTER FUNCTION dbo.ForeignKeyExists_fn (
         ) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END
     );
 END;
+GO
 
 -- Usage in migration scripts
 IF dbo.ColumnExists_fn('Sales.Customer', 'LoyaltyTier') = 0
     ALTER TABLE Sales.Customer ADD LoyaltyTier VARCHAR(20) NULL;
 
 IF dbo.TableExists_fn('Messaging.NotificationJob') = 0
-    CREATE TABLE Messaging.NotificationJob (...);
+    CREATE TABLE Messaging.NotificationJob (
+        JobNo   INT           NOT NULL IDENTITY(1,1) PRIMARY KEY,
+        Payload NVARCHAR(MAX) NOT NULL
+    );
 
 IF dbo.ForeignKeyExists_fn('FK_Order_Customer') = 0
-    ALTER TABLE Sales.Order ADD CONSTRAINT FK_Order_Customer
+    ALTER TABLE Sales.[Order] ADD CONSTRAINT FK_Order_Customer
         FOREIGN KEY (CustomerNo) REFERENCES Sales.Customer(CustomerNo);
 ```
 
