@@ -20,11 +20,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import uuid
 from collections import defaultdict
 from pathlib import Path
 
 import tasks
+import tasks_round2
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = Path(__file__).resolve().parent / "results"
@@ -140,8 +142,36 @@ def self_test(args):
 
 
 # ---------------------------------------------------------------- generation
+def ask_local(job, args):
+    """Ask a model served by Ollama. It cannot open skills, so the `skills` arm puts the
+    skill's checklist and the topic that the task was drawn from straight into the prompt."""
+    task, arm, model, repeat = job
+    prompt, topics = task.prompt + INSTRUCTIONS, []
+    if arm == "skills":
+        topics = [tasks_round2.TOPICS[task.id]]
+        skill, topic = topics[0].split("/")
+        folder = ROOT / "skills" / skill
+        checks = (folder / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[2].partition("## Check before answering")[2]
+        text = (folder / "references" / f"{topic}.md").read_text(encoding="utf-8").split("---", 2)[2]
+        prompt = f"Reference material:\n{checks.partition('## Topics')[0]}\n{text}\n\nTask:\n{prompt}"
+    record = {"task": task.id, "arm": arm, "model": model, "repeat": repeat, "topics": topics}
+    body = {"model": model.removeprefix("ollama:"), "stream": False, "think": False,
+            "messages": [{"role": "user", "content": prompt}], "options": {"num_ctx": 16384, "seed": repeat, "num_predict": 4096}}
+    request = urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=args.timeout) as response:
+            answer = json.load(response)
+    except OSError as exc:
+        return {**record, "error": str(exc)}
+    blocks = BLOCK.findall(answer["message"]["content"])
+    return {**record, "sql": max(blocks, key=len).strip() if blocks else "", "prompt_tokens": answer.get("prompt_eval_count"),
+            "seconds": round(answer.get("total_duration", 0) / 1e9, 1)}
+
+
 def ask(job, args, plugin):
     task, arm, model, repeat = job
+    if model.startswith("ollama:"):
+        return ask_local(job, args)
     command = [shutil.which("claude") or "claude", "-p", "--model", model,
                "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
                "--tools", "Skill,Read", "--allowedTools", "Skill,Read",
@@ -275,9 +305,10 @@ def main():
     parser.add_argument("--timeout", type=int, default=300, help="seconds per answer")
     args = parser.parse_args()
     if args.round == 2:
-        import tasks_round2
         TASKS, RESULTS = tasks_round2.TASKS, RESULTS / "round-2"
     RESULTS = args.out or RESULTS
+    if args.round == 1 and any(m.startswith("ollama:") for m in args.models):
+        parser.error("local models need --round 2, which records the topic for each task")
     if args.command == "generate":
         return generate(args)
     if not args.connection:
