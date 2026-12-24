@@ -24,5 +24,10 @@ use_when: Quick reference for known T-SQL pitfalls when reviewing or debugging c
 | MERGE without OUTPUT makes errors hard to diagnose | Add `OUTPUT $action, INSERTED.*, DELETED.*` |
 | `FOR JSON AUTO` in production | Use `FOR JSON PATH` : AUTO breaks when aliases change |
 | Dynamic SQL with string concatenation of user input | Always use `sp_executesql` with parameters |
+| `DATEDIFF` used for elapsed time | It counts boundaries crossed: compare with `DATEADD` |
+| `NOT IN` with a subquery that can return NULL | Returns no rows: use `NOT EXISTS` |
+| `FOR SYSTEM_TIME AS OF` a column | Literal or variable only: join on the period columns |
+| `CREATE VIEW`, `PROCEDURE` or `FUNCTION` after other statements | It must start its batch: put `GO` before it |
+| `CHECK CONSTRAINT` to re-enable a foreign key | Leaves it untrusted: use `WITH CHECK CHECK CONSTRAINT` |
 | Temporal table queries with local time | `FOR SYSTEM_TIME` times are UTC : convert with `AT TIME ZONE` |
 | Trace flags 1117/1118 on SQL Server 2016+ | Remove them : they are no-ops and add confusion |

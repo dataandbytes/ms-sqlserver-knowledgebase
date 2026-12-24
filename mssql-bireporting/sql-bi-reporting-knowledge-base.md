@@ -666,9 +666,9 @@ ORDER BY OrderDay;
 WITH EventBoundaries AS (
     SELECT
         UserID, EventTime,
-        CASE WHEN DATEDIFF(minute,
-                    LAG(EventTime) OVER (PARTITION BY UserID ORDER BY EventTime),
-                    EventTime) > 30
+        -- DATEDIFF(minute) counts boundaries, not elapsed time, so compare with DATEADD
+        CASE WHEN EventTime > DATEADD(minute, 30,
+                    LAG(EventTime) OVER (PARTITION BY UserID ORDER BY EventTime))
                 OR LAG(EventTime) OVER (PARTITION BY UserID ORDER BY EventTime) IS NULL
              THEN 1 ELSE 0 END AS IsNewSession
     FROM WebAnalytics.PageViews
@@ -831,7 +831,7 @@ WITH WithPrev AS (
 )
 SELECT
     MonthStart,
-    SUM(CASE WHEN PrevMRR IS NULL              THEN MRR              ELSE 0 END) AS NewMRR,
+    SUM(CASE WHEN ISNULL(PrevMRR, 0) = 0        THEN MRR              ELSE 0 END) AS NewMRR,  -- new or returning
     SUM(CASE WHEN PrevMRR > 0 AND MRR > PrevMRR THEN MRR - PrevMRR    ELSE 0 END) AS ExpansionMRR,
     SUM(CASE WHEN MRR > 0 AND MRR < PrevMRR     THEN MRR - PrevMRR    ELSE 0 END) AS ContractionMRR,
     -- Churn: a customer present last month with no row this month is handled by the gap-fill join;
@@ -959,8 +959,9 @@ SELECT
     CAST(100.0 * Revenue    / TotalRevenue AS DECIMAL(5,2)) AS PctOfTotal,
     CAST(100.0 * CumRevenue / TotalRevenue AS DECIMAL(5,2)) AS CumulativePct,
     CASE
-        WHEN 100.0 * CumRevenue / TotalRevenue <= 80 THEN 'A'   -- top 80% of revenue
-        WHEN 100.0 * CumRevenue / TotalRevenue <= 95 THEN 'B'   -- next 15%
+        -- Use the share before this product, or one with 90% of revenue would be 'B'
+        WHEN 100.0 * (CumRevenue - Revenue) / TotalRevenue < 80 THEN 'A'   -- top 80% of revenue
+        WHEN 100.0 * (CumRevenue - Revenue) / TotalRevenue < 95 THEN 'B'   -- next 15%
         ELSE 'C'                                                -- last 5%
     END AS ABC_Class
 FROM Ranked
@@ -990,7 +991,8 @@ Baseline AS (
     SELECT
         FullDate, Revenue,
         AVG(Revenue)   OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS TrailingAvg,
-        STDEV(Revenue) OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS TrailingStdev
+        STDEV(Revenue) OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS TrailingStdev,
+        COUNT(*)       OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS BaselineDays
     FROM Daily
 )
 SELECT
@@ -1003,7 +1005,7 @@ SELECT
         ELSE 'normal'
     END AS Flag
 FROM Baseline
-WHERE TrailingStdev IS NOT NULL          -- skip the first 28 warm-up days
+WHERE BaselineDays = 28          -- skip the first 28 warm-up days
 ORDER BY FullDate;
 ```
 

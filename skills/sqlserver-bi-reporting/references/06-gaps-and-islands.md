@@ -8,7 +8,7 @@ use_when: Finding consecutive sequences, identifying gaps in a series, detecting
 
 ## The ROW_NUMBER Difference Technique
 
-Consecutive rows of the same value produce a constant difference when you subtract a global ROW_NUMBER from a within-group ROW_NUMBER:
+Subtract the row number from the date. Within a run of consecutive periods the result is constant, and any gap changes it. Remove duplicate periods first, or they break the run:
 
 ```sql
 -- Customer purchase streaks (consecutive months with purchases)
@@ -20,19 +20,16 @@ WITH MonthlyPurchases AS (
 ),
 Numbered AS (
     SELECT CustomerID, PurchaseMonth,
-           -- global rank
-           ROW_NUMBER() OVER (ORDER BY CustomerID, PurchaseMonth) AS rn_global,
-           -- rank within each customer
-           ROW_NUMBER() OVER (PARTITION BY CustomerID ORDER BY PurchaseMonth) AS rn_customer
+           DATEADD(month, -ROW_NUMBER() OVER (PARTITION BY CustomerID ORDER BY PurchaseMonth),
+                   PurchaseMonth) AS IslandKey   -- same value for consecutive months
     FROM MonthlyPurchases
 )
--- rn_global - rn_customer is constant for consecutive months per customer
 SELECT CustomerID,
        MIN(PurchaseMonth) AS StreakStart,
        MAX(PurchaseMonth) AS StreakEnd,
        COUNT(*) AS StreakLength
 FROM Numbered
-GROUP BY CustomerID, rn_global - rn_customer
+GROUP BY CustomerID, IslandKey
 HAVING COUNT(*) >= 3  -- streaks of 3+ months only
 ORDER BY CustomerID, StreakStart;
 ```
@@ -67,9 +64,9 @@ WITH Events AS (
 ),
 Sessions AS (
     SELECT UserID, EventTime,
-           SUM(CASE WHEN DATEDIFF(minute, PrevEventTime, EventTime) > 30
+           SUM(CASE WHEN EventTime > DATEADD(minute, 30, PrevEventTime)
                     OR PrevEventTime IS NULL THEN 1 ELSE 0 END)
-               OVER (PARTITION BY UserID ORDER BY EventTime) AS SessionNo
+               OVER (PARTITION BY UserID ORDER BY EventTime ROWS UNBOUNDED PRECEDING) AS SessionNo
     FROM Events
 )
 SELECT UserID, SessionNo,
@@ -79,3 +76,8 @@ SELECT UserID, SessionNo,
 FROM Sessions
 GROUP BY UserID, SessionNo;
 ```
+
+**Key rules:**
+- Do not test a timeout with `DATEDIFF(minute, a, b) > 30`. It counts minute boundaries, so 10:00:00 to 10:30:59 gives 30 and the new session is missed. Compare with `DATEADD(minute, 30, a)`.
+- A global `ROW_NUMBER` minus a per-customer one does not find date gaps. That form finds runs of the same status in ordered rows.
+- To count sessions only, sum the new-session flag per user. No second window is needed.

@@ -15,7 +15,8 @@ EXEC sys.sp_cdc_enable_table
     @source_schema   = 'Sales',
     @source_name     = 'Orders',
     @role_name       = 'CDCReader',      -- NULL for unrestricted access
-    @capture_instance = 'Sales_Orders';
+    @capture_instance = 'Sales_Orders',
+    @supports_net_changes = 1;          -- needs a primary key or unique index
 
 -- CDC creates a change table: cdc.Sales_Orders_CT
 -- Structure: __$start_lsn, __$operation, __$update_mask, followed by all source columns
@@ -28,7 +29,7 @@ SET @to_lsn   = sys.fn_cdc_get_max_lsn();
 
 SELECT * FROM cdc.fn_cdc_get_all_changes_Sales_Orders(@from_lsn, @to_lsn, N'all');
 
--- Net changes (one row per source row, with the final operation)
+-- Net changes, if enabled above (one row per source row, with the final operation)
 SELECT * FROM cdc.fn_cdc_get_net_changes_Sales_Orders(@from_lsn, @to_lsn, N'all');
 
 -- Map datetime to LSN for point-in-time CDC queries
@@ -41,7 +42,7 @@ EXEC sys.sp_cdc_disable_db;
 
 **Key rules:**
 - CDC uses the transaction log as its source. It does NOT read the data files, so there is no scan overhead on the source table.
-- The change table is a relational table in the same database. Retention is managed by a cleanup job that runs every 5 minutes by default.
+- The change table is a relational table in the same database. A cleanup job, which runs once a day by default, removes rows older than the retention period.
 - `fn_cdc_get_all_changes` returns two rows per UPDATE (old + new values). `fn_cdc_get_net_changes` returns one row with the final state.
 - CDC adds log reader overhead. Monitor log space and the capture job (`cdc.<db>_capture`) on high-volume tables.
 - Minimum retention: 3 days for typical ETL. Adjust with `sys.sp_cdc_change_job @job_type='cleanup', @retention=4320` (minutes).

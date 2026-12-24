@@ -23,7 +23,7 @@ OUTPUT DELETED.* INTO Sales.ArchivedOrders
 WHERE OrderDate < '2020-01-01';
 
 -- MERGE : update, insert, and conditionally deactivate in one statement
-MERGE Production.Product AS tgt
+MERGE Production.Product WITH (HOLDLOCK) AS tgt
 USING (SELECT * FROM Staging.ProductImport) AS src
     ON tgt.SKU = src.SKU
 WHEN MATCHED AND tgt.Price <> src.Price THEN
@@ -40,4 +40,6 @@ OUTPUT $action, INSERTED.ProductID, INSERTED.SKU;
 - `OUTPUT` captures the state of rows at the moment of the DML. `INSERTED` = new/updated row; `DELETED` = old/deleted row.
 - `$action` in a MERGE OUTPUT returns `'INSERT'`, `'UPDATE'`, or `'DELETE'` : useful for auditing.
 - `MERGE` requires the source to produce at most one matching row per target row. Duplicates in source cause a runtime error.
+- Without `HOLDLOCK`, two sessions running the same `MERGE` can both try to insert the same key.
+- `tgt.Price <> src.Price` is not true when either side is NULL. Use `EXISTS (SELECT tgt.Price EXCEPT SELECT src.Price)` for nullable columns.
 - Always add `OUTPUT` to MERGE in production : it's the only way to know which rows were affected and how.

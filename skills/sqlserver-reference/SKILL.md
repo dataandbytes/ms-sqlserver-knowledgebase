@@ -1,6 +1,6 @@
 ---
 name: sqlserver-reference
-description: "Reference for core T-SQL and SQL Server administration. Use when writing or reviewing T-SQL for SQL Server or Azure SQL: tables, constraints, SELECT, MERGE, CTEs, views, stored procedures, functions, partitioning, error handling, security (RLS, masking, TDE), temporal tables, CDC, JSON, dynamic SQL, backup and restore, availability groups, SQL Agent, or SQL Server 2022 and 2025 features. For slow queries use sqlserver-performance instead."
+description: "Correct, version-aware T-SQL and SQL Server administration. Read this before writing or reviewing any T-SQL, even a query that looks simple, because common patterns run without error and return wrong results. Covers SELECT, MERGE, CTEs, views, procedures, functions, constraints, partitioning, transactions and queues, error handling, security (row-level security, masking, TDE), temporal tables, CDC, JSON, dynamic SQL, backup, availability groups, and SQL Server 2022 and 2025 features. For slow queries use sqlserver-performance instead."
 license: MIT
 ---
 
@@ -10,6 +10,18 @@ license: MIT
 2. Check the target SQL Server version. Features marked `2022+` or `2025` fail on older versions, so use the older pattern when the version is lower. If the version matters and is unknown, ask or state the assumption.
 3. Adapt the examples to the user's schema. Table and column names in the files are illustrative.
 4. Blocks fenced as `sql fragment` are deliberately incomplete or show a mistake. Do not copy them as they are.
+
+## Check before answering
+
+These run or look right, and are wrong:
+
+- `CREATE VIEW`, `PROCEDURE`, `FUNCTION`, `TRIGGER` and `SCHEMA` must be the first statement in a batch. Put `GO` before and after each.
+- End the statement before `WITH` or `THROW` with a semicolon.
+- `NOT IN` with a subquery that returns a NULL matches nothing. Use `NOT EXISTS`.
+- `DATEDIFF` counts boundaries crossed, not elapsed time. Compare with `DATEADD` instead.
+- An `UPDATE` through a CTE can set only columns that the CTE selects.
+- `FOR SYSTEM_TIME AS OF` accepts a literal or variable, not a column.
+- Bracket names that are reserved words or functions, such as `[RowCount]`.
 
 ## Topics
 

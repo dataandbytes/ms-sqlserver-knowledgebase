@@ -41,13 +41,15 @@ WITH WithPrev AS (
     FROM Billing.Subscriptions
 )
 SELECT MonthStart,
-    SUM(CASE WHEN PrevMRR IS NULL              THEN MRR           ELSE 0 END) AS NewMRR,
+    SUM(CASE WHEN ISNULL(PrevMRR, 0) = 0        THEN MRR           ELSE 0 END) AS NewMRR,  -- new or returning
     SUM(CASE WHEN PrevMRR > 0 AND MRR > PrevMRR THEN MRR - PrevMRR ELSE 0 END) AS ExpansionMRR,
     SUM(CASE WHEN MRR > 0 AND MRR < PrevMRR     THEN MRR - PrevMRR ELSE 0 END) AS ContractionMRR,
     SUM(CASE WHEN PrevMRR > 0 AND MRR = 0       THEN -PrevMRR      ELSE 0 END) AS ChurnedMRR,
     SUM(MRR) AS EndingMRR
 FROM WithPrev GROUP BY MonthStart ORDER BY MonthStart;
 ```
+
+This needs a row with `MRR = 0` in the month a customer leaves. Without it the churn is invisible.
 
 ## RFM segmentation (NTILE quintiles → named segments)
 
@@ -90,8 +92,9 @@ Ranked AS (
 )
 SELECT ProductID, Revenue,
     CAST(100.0*CumRevenue/TotalRevenue AS DECIMAL(5,2)) AS CumulativePct,
-    CASE WHEN 100.0*CumRevenue/TotalRevenue <= 80 THEN 'A'
-         WHEN 100.0*CumRevenue/TotalRevenue <= 95 THEN 'B' ELSE 'C' END AS ABC_Class
+    -- Classify by the share before this product, or a product with 90% of revenue would be 'B'
+    CASE WHEN 100.0*(CumRevenue - Revenue)/TotalRevenue < 80 THEN 'A'
+         WHEN 100.0*(CumRevenue - Revenue)/TotalRevenue < 95 THEN 'B' ELSE 'C' END AS ABC_Class
 FROM Ranked ORDER BY Revenue DESC;
 ```
 
@@ -109,14 +112,15 @@ WITH Daily AS (
 Baseline AS (
     SELECT FullDate, Revenue,
         AVG(Revenue)   OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS TrailingAvg,
-        STDEV(Revenue) OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS TrailingStdev
+        STDEV(Revenue) OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS TrailingStdev,
+        COUNT(*)       OVER (ORDER BY FullDate ROWS BETWEEN 28 PRECEDING AND 1 PRECEDING) AS BaselineDays
     FROM Daily
 )
 SELECT FullDate, Revenue,
     CAST((Revenue - TrailingAvg)/NULLIF(TrailingStdev,0) AS DECIMAL(6,2)) AS ZScore,
     CASE WHEN ABS((Revenue-TrailingAvg)/NULLIF(TrailingStdev,0)) > 2 THEN 'ANOMALY' ELSE 'normal' END AS Flag
-FROM Baseline WHERE TrailingStdev IS NOT NULL ORDER BY FullDate;
+FROM Baseline WHERE BaselineDays = 28 ORDER BY FullDate;
 ```
 
 **Note:** the baseline window ends at `1 PRECEDING` so the current day is excluded from its own
-baseline. Skip the first 28 warm-up days where `TrailingStdev IS NULL`.
+baseline. `BaselineDays = 28` skips the warm-up days, whose baseline is incomplete.

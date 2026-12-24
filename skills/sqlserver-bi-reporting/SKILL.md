@@ -1,6 +1,6 @@
 ---
 name: sqlserver-bi-reporting
-description: "T-SQL query patterns for reports and dashboards on SQL Server. Use for running totals, moving averages, year-over-year and YTD, ROLLUP and GROUPING SETS, date bucketing, calendar tables and date dimensions, gap filling, gaps and islands, cohort retention, sessions, PIVOT and UNPIVOT. For Power BI models, refresh or DirectQuery use sqlserver-power-bi instead."
+description: "T-SQL for reports, dashboards and analytics on SQL Server. Read this before writing any query that groups, ranks, compares periods or works with dates or event sequences, because the usual patterns fail on ties, gaps, NULLs and time boundaries. Covers running totals, moving averages, year-over-year, YTD, totals with ROLLUP, date buckets, calendar tables, gap filling, streaks, sessions and timeouts, cohorts, top N per group, PIVOT and UNPIVOT. For Power BI models use sqlserver-power-bi instead."
 license: MIT
 ---
 
@@ -10,6 +10,17 @@ license: MIT
 2. Check the target SQL Server version. Features marked `2022+` or `2025` fail on older versions, so use the older pattern when the version is lower. If the version matters and is unknown, ask or state the assumption.
 3. Adapt the examples to the user's schema. Table and column names in the files are illustrative.
 4. Blocks fenced as `sql fragment` are deliberately incomplete or show a mistake. Do not copy them as they are.
+
+## Check before answering
+
+These run or look right, and are wrong:
+
+- Ties: give `ROW_NUMBER` and running totals a unique `ORDER BY`, and write `ROWS UNBOUNDED PRECEDING`. The default frame adds tied rows together.
+- Elapsed time: `DATEDIFF(minute, a, b) > 30` counts minute boundaries. Use `b > DATEADD(minute, 30, a)`.
+- Date ranges: use `>= @Start` and `< DATEADD(day, 1, @End)`, so the last day is complete.
+- Totals: test `GROUPING(col) = 1` for labels, and divide summed parts for ratios.
+- Missing periods: `LAG` and row frames count rows, not dates. Join to a calendar first.
+- Weekdays: `DATEPART(weekday, d)` depends on `DATEFIRST`.
 
 ## Topics
 

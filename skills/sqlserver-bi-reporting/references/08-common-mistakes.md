@@ -18,9 +18,13 @@ use_when: Quick reference for known BI query pitfalls when reviewing or debuggin
 | `UNPIVOT` silently drops NULL rows | Use `CROSS APPLY VALUES` and filter NULLs explicitly |
 | Cohort `MonthOffset` computed from local time | Use UTC or normalize before `DATEDIFF` |
 | `GROUPING(col)` used in WHERE clause | Move the GROUPING check to HAVING |
-| Calendar gap fill uses function on join column | Join on raw date column: `CAST(OrderDate AS DATE) = c.DateKey` — keep it SARGable |
+| Calendar gap fill loses the last day | Bound with `OrderDate < DATEADD(day, 1, @End)`, not `< @End` |
+| `DATEDIFF(minute, a, b) > 30` used for elapsed time | It counts boundaries: use `b > DATEADD(minute, 30, a)` |
+| `DATEADD(week, DATEDIFF(week, 0, d), 0)` as the week start | Sundays land in the next week: use `DATEDIFF(day, 0, d) / 7 * 7` |
+| `ISNULL(col, 'Total')` on ROLLUP output | Mislabels real NULLs: test `GROUPING(col) = 1` |
+| Averaging percentages for a total row | Divide the summed parts |
 | `COUNT(*)` vs `COUNT(col)` confusion | `COUNT(*)` includes NULLs; `COUNT(col)` excludes them — choose deliberately |
 | YTD not resetting at year boundary | Add `PARTITION BY YEAR(OrderDate)` to the window |
 | Moving average with RANGE instead of ROWS | RANGE includes all tied dates in the window — often unintentional |
-| Session analysis: gap threshold hardcoded | Store session timeout in AppSettings and parameterize the `DATEDIFF` threshold |
+| Session analysis: gap threshold hardcoded | Store session timeout in AppSettings and parameterize the `DATEADD` threshold |
 | `LAST_VALUE` returning wrong value | Requires explicit `ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING` frame |
