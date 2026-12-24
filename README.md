@@ -23,6 +23,27 @@ The content was written with AI. The first time every example was sent to a real
 
 The last two were caught while building this project, by the checks described below.
 
+## Does it help? Measured on 15 new tasks
+
+Each model answered 15 tasks three times, with and without the material. Every answer was run on SQL Server and judged by what it did.
+
+| Model | Correct without | Correct with |
+|---|---|---|
+| Claude Sonnet 4.6 | 38 of 45 (84%) | **45 of 45 (100%)** |
+| Claude Haiku 4.5 | 22 of 45 (49%) | **28 of 45 (62%)** |
+| Qwen3 14B (local) | 10 of 45 (22%) | **22 of 45 (49%)** |
+| Gemma 2 9B (local) | 4 of 45 (9%) | **9 of 45 (20%)** |
+
+Averaged over the four models, the gain is 17 percentage points: 9 tasks improved, 1 got worse and 5 did not change (p = 0.006, [tested by task](benchmark/significance.py)).
+
+**The first version did not help at all.** Round 1 showed no gain, and tracing the failures led to topics that were teaching wrong answers. Those were corrected, the skills were frozen, and new tasks were written on randomly drawn subjects before this second round. The [benchmark page](benchmark/README.md) has both rounds, the method and the limits.
+
+### Local models improve considerably
+
+Small models that run on your own PC know less T-SQL, so good reference material goes a long way: both local models at least doubled their score. Qwen3's gain is the stronger evidence, because it covers several subjects, including index design, data leakage and feature tables. Gemma's comes mostly from one task and could partly be chance.
+
+The local models were given the matching topic in the prompt, so their scores show what the content adds, not whether they would find the right topic. Claude had to find it alone. Both local models still got at least half the answers wrong, so review what they write.
+
 ## Install
 
 | Tool | Command or action |
@@ -78,14 +99,15 @@ flowchart LR
 | Links and skill format | Broken links, missing topics | [check_docs.py](scripts/check_docs.py) |
 | Parse | Bad syntax, reserved words, invalid options | `SET PARSEONLY ON`, so nothing runs |
 | Compile | System-view columns that do not exist | `sp_describe_first_result_set` |
+| Compare results | SQL that runs and returns wrong rows | [test_query_patterns.py](scripts/test_query_patterns.py) runs six reporting examples on awkward data |
 | Execute | Wrong results, features that conflict | [test_power_bi.py](scripts/test_power_bi.py) builds a star schema, runs the topics, checks 15 results and rolls everything back |
 
 ## What is not proven
 
-- Only the Power BI topics are executed in CI. The other SQL is parsed, and its system-view queries are compiled.
+- Only the Power BI topics and six reporting examples are executed in CI. The other SQL is parsed, and its system-view queries are compiled.
 - The M and DAX examples are not run automatically.
 - Explanations are not machine-checked. If you find one that is wrong, please open an issue.
-- **The skills have not been shown to improve an agent's SQL.** In the first [benchmark](benchmark/README.md), with 180 answers run on SQL Server, Sonnet scored 38 of 45 both with and without them, and Haiku went from 21 to 23. The benchmark page explains what went wrong and what a fair retest needs.
+- The benchmark has 15 tasks in areas the skills cover, written by the same authors. It does not measure T-SQL in general, and no single Claude model's gain is conclusive on its own.
 
 ## Run the checks
 
