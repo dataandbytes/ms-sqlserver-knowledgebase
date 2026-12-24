@@ -85,7 +85,7 @@ flowchart LR
 - Only the Power BI topics are executed in CI. The other SQL is parsed, and its system-view queries are compiled.
 - The M and DAX examples are not run automatically.
 - Explanations are not machine-checked. If you find one that is wrong, please open an issue.
-- There is no benchmark yet of how much the skills improve an agent's SQL. A scored comparison, with and without them, is the next step.
+- How much the skills improve an agent's SQL is not known yet. The [benchmark](benchmark/README.md) that measures it is built, but it has not been run.
 
 ## Run the checks
 

@@ -67,3 +67,5 @@ jobs:
         run: python scripts/check_docs.py --connection "$MSSQL_CONNECTION;Database=docs"
       - name: Run the Power BI topics end to end
         run: python scripts/test_power_bi.py --connection "$MSSQL_CONNECTION;Database=docs"
+      - name: Prove the benchmark grader with right and wrong answers
+        run: python benchmark/run.py self-test --connection "$MSSQL_CONNECTION"
