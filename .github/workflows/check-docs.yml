@@ -69,3 +69,5 @@ jobs:
         run: python scripts/test_power_bi.py --connection "$MSSQL_CONNECTION;Database=docs"
       - name: Prove the benchmark grader with right and wrong answers
         run: python benchmark/run.py self-test --connection "$MSSQL_CONNECTION"
+      - name: Check the results of key reporting examples
+        run: python scripts/test_query_patterns.py --connection "$MSSQL_CONNECTION;Database=docs"

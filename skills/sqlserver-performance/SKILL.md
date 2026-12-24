@@ -1,6 +1,6 @@
 ---
 name: sqlserver-performance
-description: "Diagnose and fix slow SQL Server queries. Use for execution plans, wait statistics, index design, key lookups, statistics, cardinality estimates, parameter sniffing, Query Store regressions, blocking, deadlocks, RCSI, tempdb contention, or large deletes and loads that bloat the transaction log."
+description: "Diagnose and fix slow SQL Server queries and server load. Read this before suggesting an index, hint, rewrite or diagnostic (DMV) query for SQL Server, because system view columns are easy to get wrong. Covers execution plans, wait statistics, index and columnstore design, key lookups, statistics, cardinality estimates, parameter sniffing, Query Store, blocking, deadlocks, RCSI, tempdb, and large deletes and loads that bloat the log."
 license: MIT
 ---
 
@@ -12,6 +12,15 @@ license: MIT
 4. Blocks fenced as `sql fragment` are deliberately incomplete or show a mistake. Do not copy them as they are.
 
 If the cause of a slow query is not known yet, start with [00-diagnostic-flowchart](references/00-diagnostic-flowchart.md).
+
+## Check before answering
+
+These run or look right, and are wrong:
+
+- Copy system view column names from the topic. Do not guess them.
+- Re-enable a constraint with `WITH CHECK CHECK CONSTRAINT`, or the optimizer will not trust it.
+- Match parameter types to column types. `NVARCHAR` against a `VARCHAR` column can force a scan.
+- On Standard edition, an indexed view is used only with `WITH (NOEXPAND)`.
 
 ## Topics
 

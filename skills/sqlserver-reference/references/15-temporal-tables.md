@@ -23,6 +23,13 @@ SELECT EmployeeID, Name, Salary
 FROM HR.Employee
 FOR SYSTEM_TIME AS OF '2023-06-01T00:00:00';   -- times are UTC
 
+-- AS OF accepts a literal or variable, not a column. To use a different time for each row,
+-- join to all versions and compare the period columns
+SELECT o.OrderID, p.Price
+FROM Sales.Orders o
+JOIN Production.Product FOR SYSTEM_TIME ALL AS p
+  ON p.ProductID = o.ProductID AND p.ValidFrom <= o.OrderDate AND p.ValidTo > o.OrderDate;
+
 -- All versions in a date range
 SELECT EmployeeID, Name, Salary, ValidFrom, ValidTo
 FROM HR.Employee
@@ -43,6 +50,6 @@ ALTER TABLE HR.Employee SET (SYSTEM_VERSIONING = ON (
 **Key rules:**
 - `ValidFrom` and `ValidTo` are maintained by the engine : you cannot set them directly.
 - All `FOR SYSTEM_TIME` timestamps are **UTC**. Convert with `AT TIME ZONE` if your application stores local time.
-- The history table has no clustered index by default : add one on `(EmployeeID, ValidFrom)` for efficient range queries.
-- Retention policy requires the database compatibility level ≥ 130 and `TEMPORAL_HISTORY_RETENTION = ON` at the database level.
+- A history table that SQL Server creates is clustered on `(ValidTo, ValidFrom)`. Add an index that starts with the key, such as `(EmployeeID, ValidTo, ValidFrom)`, if you look up the history of single rows.
+- Retention cleanup runs only while the database option `TEMPORAL_HISTORY_RETENTION` is `ON`.
 - `UPDATE` on a temporal table writes the old row to the history table and updates the current row. `DELETE` moves the row to history and removes it from the current table.

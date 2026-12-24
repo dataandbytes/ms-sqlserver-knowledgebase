@@ -413,7 +413,7 @@ CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_Orders_Analytics
 
 -- Columnstore benefits:
 -- 1. Column-level compression (10:1 typical)
--- 2. Batch mode execution (processes 900 rows per CPU tick vs 1)
+-- 2. Batch mode execution (processes up to about 900 rows at a time instead of one)
 -- 3. Segment elimination: only loads row groups matching WHERE predicates
 
 -- Delta store: new rows accumulate in a B-tree delta store until 1M rows, then compressed
@@ -593,7 +593,7 @@ GO
 
 CREATE SECURITY POLICY Sales.TenantPolicy
 ADD FILTER PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders,
-ADD BLOCK  PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders AFTER INSERT
+ADD BLOCK  PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders   -- no AFTER INSERT: block updates too
 WITH (STATE = ON);
 
 -- Set context at connection time (application sets this per session)

@@ -43,4 +43,5 @@ WITH CHECK OPTION;
 - Aggregate views must include `COUNT_BIG(*)`.
 - All table references must use two-part names (`schema.Table`).
 - No outer joins, subqueries, DISTINCT, non-deterministic functions, or `SELECT *`.
-- On Standard/Developer editions add `WITH (NOEXPAND)` hint to force use of the index; Enterprise auto-matches it.
+- On Standard edition, query the view `WITH (NOEXPAND)` or its index is ignored. Enterprise and Developer can match it automatically.
+- `SUM` must be over an expression that cannot be NULL.

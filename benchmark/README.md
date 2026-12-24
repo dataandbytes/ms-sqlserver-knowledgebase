@@ -22,7 +22,7 @@ Run on 24 December 2026, before any topic or task was changed in response. See t
 Both differences are within noise. Reading the failed answers shows three causes:
 
 1. **Haiku rarely opens the skills.** It read a topic in 7 of 45 answers. On `tenant_security`, the one task where it read one every time, it went from 0 of 3 to 3 of 3.
-2. **Two topics leave out the detail that matters.** The gaps and islands topic does not cover session timeouts, where `DATEDIFF(MINUTE, ...) > 30` counts minute boundaries instead of elapsed time, and 11 of the 12 answers to `sessions` made that mistake (the other failed with a SQL error). The temporal tables topic does not say that `AS OF` rejects a column.
+2. **The topics had wrong or missing details.** The gaps and islands topic used `DATEDIFF(MINUTE, ...) > 30` for session timeouts, which counts minute boundaries instead of elapsed time, and 11 of the 12 answers to `sessions` made that mistake (the other failed with an SQL error). The temporal tables topic did not say that `AS OF` rejects a column.
 3. **Sonnet already knows most of this.** It passed 11 of the 15 tasks every time without help, so those tasks cannot show an improvement. The skills did help on `directquery_summary`, from 1 of 3 to 3 of 3, but three other tasks each dropped by one answer.
 
 These explanations came after seeing the results, so they are ideas to test, not findings. Fixing the topics and rerunning the same tasks would favour the skills. A fair retest needs new tasks written before the fixes are measured.

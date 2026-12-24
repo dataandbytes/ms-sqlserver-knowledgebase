@@ -26,7 +26,7 @@ RETURNS TABLE WITH SCHEMABINDING AS RETURN (
 GO
 CREATE SECURITY POLICY Sales.TenantPolicy
 ADD FILTER PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders,
-ADD BLOCK  PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders AFTER INSERT
+ADD BLOCK  PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders   -- no AFTER INSERT: block updates too
 WITH (STATE = ON);
 
 -- Set tenant context at connection time (application code sets this)
@@ -53,5 +53,7 @@ FROM sys.dm_database_encryption_keys;
 **Key rules:**
 - Grant permissions to roles, never directly to users : it makes auditing and changes manageable.
 - RLS filter predicates run for every SELECT on the table; keep them simple (single equality check) to avoid performance impact.
+- A filter predicate only hides rows. Without a block predicate that covers updates, a tenant can write rows for, or move rows to, another tenant.
+- Remove the `db_owner` line if administrators must be filtered too.
 - Dynamic Data Masking does not encrypt data : a user with SELECT can read values via side channels. It is a display-layer control.
 - Back up the TDE certificate immediately after creating it. Without it, the database cannot be restored on another server.

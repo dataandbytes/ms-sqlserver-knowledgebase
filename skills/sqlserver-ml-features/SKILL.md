@@ -1,6 +1,6 @@
 ---
 name: sqlserver-ml-features
-description: "Build machine learning training data in T-SQL on SQL Server. Use for feature tables, scaling and binning, RFM scores, recency and frequency features, NULL imputation, deterministic train/test splits, stratified sampling, or checking SQL features for data leakage."
+description: "Build machine learning training data in T-SQL on SQL Server. Read this before writing SQL that prepares data for a model or calculates statistics, because the usual versions leak future data, change between runs or fail. Covers feature tables, scaling and binning, medians and percentiles, filling missing values forward, RFM scores, recency and frequency, train/test splits, sampling, and data leakage."
 license: MIT
 ---
 
@@ -10,6 +10,15 @@ license: MIT
 2. Check the target SQL Server version. Features marked `2022+` or `2025` fail on older versions, so use the older pattern when the version is lower. If the version matters and is unknown, ask or state the assumption.
 3. Adapt the examples to the user's schema. Table and column names in the files are illustrative.
 4. Blocks fenced as `sql fragment` are deliberately incomplete or show a mistake. Do not copy them as they are.
+
+## Check before answering
+
+These run or look right, and are wrong:
+
+- `PERCENTILE_CONT` needs `OVER (PARTITION BY ...)` and `DISTINCT`. It does not work with `GROUP BY`.
+- `IGNORE NULLS` needs SQL Server 2022. Before that, use a correlated `TOP (1)` subquery.
+- Split by a hash of the key, not by `NEWID()` or a rank over all rows, so a row never changes split.
+- Use only data from before the snapshot date, and compute statistics on training rows only.
 
 ## Topics
 

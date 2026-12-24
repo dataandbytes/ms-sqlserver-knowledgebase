@@ -34,6 +34,16 @@ SELECT * FROM Sales.Orders WITH (NOLOCK);              -- READ UNCOMMITTED (dirt
 SELECT * FROM Sales.Orders WITH (UPDLOCK, ROWLOCK);    -- prevent S→X deadlock pattern
 SELECT * FROM Jobs         WITH (READPAST, ROWLOCK, UPDLOCK);  -- skip locked rows (queue)
 
+-- Queue consumer: claim the oldest job. The CTE must select every column that the UPDATE sets.
+WITH NextJob AS (
+    SELECT TOP (1) JobID, Status
+    FROM dbo.Jobs WITH (READPAST, UPDLOCK, ROWLOCK)
+    WHERE Status = 'Pending'
+    ORDER BY CreatedAt
+)
+UPDATE NextJob SET Status = 'Processing'
+OUTPUT inserted.JobID;
+
 -- Deadlock graph from system_health XE session
 SELECT xdr.value('@timestamp','datetime2') AS deadlock_time, xdr.query('.') AS graph
 FROM (SELECT CAST(target_data AS XML) AS td

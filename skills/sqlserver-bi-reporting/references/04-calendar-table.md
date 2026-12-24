@@ -54,7 +54,7 @@ WHERE DateKey BETWEEN @Start AND @End
 SELECT c.DateKey, ISNULL(SUM(o.TotalAmount), 0) AS Revenue
 FROM dbo.Calendar c
 LEFT JOIN Sales.Orders o ON CAST(o.OrderDate AS DATE) = c.DateKey
-    AND o.OrderDate >= @Start AND o.OrderDate < @End  -- SARGable
+    AND o.OrderDate >= @Start AND o.OrderDate < DATEADD(day, 1, @End)  -- keeps orders on the last day
 WHERE c.DateKey BETWEEN @Start AND @End
 GROUP BY c.DateKey
 ORDER BY c.DateKey;

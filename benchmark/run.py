@@ -24,11 +24,12 @@ import uuid
 from collections import defaultdict
 from pathlib import Path
 
-from tasks import TASKS
+import tasks
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = Path(__file__).resolve().parent / "results"
 ARMS = ("baseline", "skills")
+TASKS = tasks.TASKS   # replaced by --round 2
 GO = re.compile(r"^[ \t]*GO[ \t]*;?[ \t]*$", re.I | re.M)
 BLOCK = re.compile(r"```(?:sql|tsql|t-sql)[^\n]*\n(.*?)```", re.I | re.S)
 INSTRUCTIONS = (" Reply with the complete T-SQL in exactly one ```sql code block and no other code blocks. "
@@ -155,7 +156,7 @@ def ask(job, args, plugin):
                                     input=task.prompt + INSTRUCTIONS, timeout=args.timeout).stdout
         except subprocess.TimeoutExpired:
             return {**record, "error": "timed out"}
-    topics, final = [], None
+    topics, skills, final = [], [], None
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -165,6 +166,8 @@ def ask(job, args, plugin):
             record["model_id"] = event.get("model")
         if event.get("type") == "assistant":
             for block in event["message"]["content"]:
+                if block["type"] == "tool_use" and block["name"] == "Skill":
+                    skills.append(str(block["input"].get("skill", "")).split(":")[-1])
                 path = str(block.get("input", {}).get("file_path", "")).replace("\\", "/") if block["type"] == "tool_use" else ""
                 if "/references/" in path:
                     topics.append("/".join(path.split("/")[-3::2]))
@@ -173,12 +176,12 @@ def ask(job, args, plugin):
     if not final or final.get("is_error"):
         return {**record, "error": str((final or {}).get("result", "no result"))[:300]}
     blocks = BLOCK.findall(final["result"])
-    return {**record, "sql": max(blocks, key=len).strip() if blocks else "", "topics": topics,
+    return {**record, "sql": max(blocks, key=len).strip() if blocks else "", "topics": topics, "skills": skills,
             "cost_usd": final.get("total_cost_usd"), "seconds": round(final.get("duration_ms", 0) / 1000, 1)}
 
 
 def generate(args):
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / "answers.jsonl"
     done = set()
     if path.exists():
@@ -187,7 +190,7 @@ def generate(args):
             done.add((r["task"], r["arm"], r["model"], r["repeat"]))
     selected = [t for t in TASKS if not args.tasks or t.id in args.tasks]
     jobs = [(t, arm, model, n) for n in range(1, args.repeats + 1) for t in selected for model in args.models
-            for arm in ARMS if (t.id, arm, model, n) not in done]
+            for arm in args.arms if (t.id, arm, model, n) not in done]
     print(f"{len(jobs)} answers to collect, {len(done)} already saved")
     failures = 0
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
@@ -233,7 +236,8 @@ def grade_answers(args):
             failures.append((answer["model"], answer["arm"], answer["task"], answer["repeat"], reason))
     models = sorted({a["model"] for a in answers})
     lines = ["# Benchmark results", "",
-             f"Generated {dt.date.today()} by `benchmark/run.py grade`. See the [method and limits](../README.md).", "",
+             f"Generated {dt.date.today()} by `benchmark/run.py grade`. "
+             f"See the [method and limits]({'../../' if args.round == 2 else '../'}README.md).", "",
              "| Model | Without skills | With skills | Answers that read a topic |", "|---|---|---|---|"]
     for model in models:
         cells = []
@@ -257,15 +261,23 @@ def grade_answers(args):
 
 
 def main():
+    global TASKS, RESULTS
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["self-test", "generate", "grade"])
     parser.add_argument("--connection", default=os.environ.get("MSSQL_CONNECTION"))
     parser.add_argument("--models", nargs="+", default=["haiku", "sonnet"])
-    parser.add_argument("--tasks", nargs="+", choices=[t.id for t in TASKS])
+    parser.add_argument("--tasks", nargs="+", help="only these task ids")
+    parser.add_argument("--round", type=int, choices=[1, 2], default=1, help="which set of tasks")
+    parser.add_argument("--arms", nargs="+", choices=ARMS, default=list(ARMS))
+    parser.add_argument("--out", type=Path, help="results folder, for trial runs that do not count")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=300, help="seconds per answer")
     args = parser.parse_args()
+    if args.round == 2:
+        import tasks_round2
+        TASKS, RESULTS = tasks_round2.TASKS, RESULTS / "round-2"
+    RESULTS = args.out or RESULTS
     if args.command == "generate":
         return generate(args)
     if not args.connection:

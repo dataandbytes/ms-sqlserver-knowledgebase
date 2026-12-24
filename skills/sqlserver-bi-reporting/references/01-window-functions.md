@@ -16,15 +16,15 @@ FROM (
 
 -- Running total (cumulative sum)
 SELECT OrderDate, TotalAmount,
-       SUM(TotalAmount) OVER (ORDER BY OrderDate ROWS UNBOUNDED PRECEDING) AS RunningTotal
+       SUM(TotalAmount) OVER (ORDER BY OrderDate, OrderID ROWS UNBOUNDED PRECEDING) AS RunningTotal  -- OrderID breaks ties
 FROM Sales.Orders;
 
--- 7-day moving average
+-- Average of the last 7 rows. It is a 7-day average only if there is one row for every day.
 SELECT OrderDate, Revenue,
        AVG(Revenue) OVER (ORDER BY OrderDate ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS MA7
 FROM Sales.DailyRevenue;
 
--- Year-over-year with LAG (offset by 12 months in a monthly series)
+-- Year-over-year with LAG. LAG counts rows: a missing month shifts the comparison, so fill gaps first.
 SELECT ReportMonth, Revenue,
        LAG(Revenue, 12) OVER (ORDER BY ReportMonth) AS PriorYearRevenue,
        Revenue - LAG(Revenue, 12) OVER (ORDER BY ReportMonth) AS YoY_Delta
@@ -45,5 +45,8 @@ WINDOW w AS (ORDER BY OrderDate ROWS BETWEEN 6 PRECEDING AND CURRENT ROW);
 
 **Key rules:**
 - Window functions cannot appear in WHERE or HAVING. Wrap in a subquery or CTE if you need to filter on the result.
+- Frames and `LAG` count rows, not days or months. Join to a calendar table first when dates can be missing.
+- Add a unique column to `ORDER BY` in `ROW_NUMBER` and running totals, or tied rows get an arbitrary order that can change between runs.
+- `AVG` of an integer column returns an integer. Cast it first: `AVG(1.0 * Qty)`.
 - `PARTITION BY` resets the window calculation for each partition. Omit it only when you want a global window (e.g., grand total).
 - `LAG` for training data — never use `LEAD` (it reads future rows, causing data leakage in ML features).

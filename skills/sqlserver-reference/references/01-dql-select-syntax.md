@@ -12,14 +12,15 @@ SELECT ProductID, Name, Price FROM Production.Product
 WHERE IsActive = 1 ORDER BY Name
 OFFSET 50 ROWS FETCH NEXT 25 ROWS ONLY;
 
--- CROSS APPLY: correlated inline table (excludes rows with no match)
+-- CROSS APPLY: correlated inline table (drops outer rows only if it returns no rows)
 SELECT c.CustomerID, c.Name, recent.LastOrderDate, recent.OrderCount
 FROM Sales.Customers c
 CROSS APPLY (
     SELECT MAX(OrderDate) AS LastOrderDate, COUNT(*) AS OrderCount
     FROM Sales.Orders o WHERE o.CustomerID = c.CustomerID
 ) recent;
--- Use OUTER APPLY to keep customers with no orders (NULLs returned for recent.*)
+-- An aggregate without GROUP BY always returns one row, so customers with no orders stay, with NULL and 0.
+-- Use OUTER APPLY to keep outer rows when the inner query can return nothing, such as TOP (1).
 
 -- Set operators
 SELECT ProductID FROM Production.Product WHERE CategoryID = 1
