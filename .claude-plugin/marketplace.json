@@ -1,0 +1,14 @@
+{
+  "name": "dataandbytes",
+  "description": "SQL Server knowledge for Claude Code",
+  "owner": {
+    "name": "dataandbytes"
+  },
+  "plugins": [
+    {
+      "name": "sqlserver-knowledge",
+      "source": "./",
+      "description": "SQL Server and T-SQL reference skills: core syntax and administration, performance tuning, BI reporting queries, ML feature engineering and application design standards."
+    }
+  ]
+}

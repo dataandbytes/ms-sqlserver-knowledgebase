@@ -1,7 +1,7 @@
 ---
 topic: The two access rules — all reads via views, all mutations via procedures
 keywords: [access rules, views, stored procedures, encapsulation, application design, no direct table access]
-use_when: Understanding or explaining the core architectural rule of the mssql-writing-guidelines design pattern.
+use_when: Understanding or explaining the core architectural rule of the mssql-writing-standards design pattern.
 ---
 
 # The Two Access Rules

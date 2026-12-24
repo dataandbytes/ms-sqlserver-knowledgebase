@@ -66,6 +66,27 @@ time-based splitting with a gap buffer, and a detailed section on data leakage p
 
 ## How to Use
 
+### Claude Code plugin
+
+```
+claude plugin marketplace add dataandbytes/ms-sqlserver-knowledgebase
+claude plugin install sqlserver-knowledge@dataandbytes
+```
+
+The plugin adds five skills, which Claude Code loads when a task matches:
+
+| Skill | Use it for |
+|---|---|
+| `sqlserver-reference` | Core T-SQL and administration |
+| `sqlserver-performance` | Slow queries, indexes, waits and blocking |
+| `sqlserver-bi-reporting` | Reports, dashboards and calendar tables |
+| `sqlserver-ml-features` | ML training data in T-SQL |
+| `sqlserver-writing-standards` | An opinionated application design standard |
+
+Each skill is an index to the topic files in `rag-chunks/`, so only the relevant topics are read.
+When you add a topic or change its `use_when` line, update the matching `skills/*/SKILL.md`; the
+check below fails if they differ.
+
 ### GitHub-backed Claude Project
 
 1. Push this repository to GitHub.
