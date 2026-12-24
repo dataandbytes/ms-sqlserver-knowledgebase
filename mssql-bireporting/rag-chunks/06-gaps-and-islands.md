@@ -44,7 +44,7 @@ ORDER BY CustomerID, StreakStart;
 SELECT CustomerID, OrderNo,
        LEAD(OrderNo) OVER (PARTITION BY CustomerID ORDER BY OrderNo) AS NextOrderNo,
        LEAD(OrderNo) OVER (PARTITION BY CustomerID ORDER BY OrderNo) - OrderNo - 1 AS GapSize
-FROM Sales.Order
+FROM Sales.[Order]
 -- Window functions cannot appear in WHERE — wrap in CTE:
 ```
 
@@ -52,7 +52,7 @@ FROM Sales.Order
 WITH Gaps AS (
     SELECT CustomerID, OrderNo,
            LEAD(OrderNo) OVER (PARTITION BY CustomerID ORDER BY OrderNo) - OrderNo - 1 AS GapSize
-    FROM Sales.Order
+    FROM Sales.[Order]
 )
 SELECT * FROM Gaps WHERE GapSize > 0;
 ```

@@ -19,6 +19,7 @@ RETURNS TABLE AS RETURN (
 -- Usage: SELECT * FROM Sales.fn_GetCustomerOrders(42, '2024-01-01')
 -- Or via CROSS APPLY for per-row invocation:
 -- SELECT c.Name, o.* FROM Customers c CROSS APPLY Sales.fn_GetCustomerOrders(c.CustomerID, '2024-01-01') o
+GO
 
 -- Scalar UDF (avoid in WHERE/JOIN : prevents parallelism, executes row-by-row pre-2019)
 CREATE OR ALTER FUNCTION dbo.fn_FormatCurrency (@Amount DECIMAL(18,2), @Currency CHAR(3))
@@ -33,7 +34,7 @@ END;
 - SQL Server 2019+ has scalar UDF inlining: automatically rewrites eligible scalar UDFs as inline expressions. Check eligibility:
 
 ```sql
-SELECT name, is_inlineable
+SELECT OBJECT_NAME(object_id) AS name, is_inlineable
 FROM sys.sql_modules
 WHERE OBJECT_NAME(object_id) = 'YourFunctionName';
 ```

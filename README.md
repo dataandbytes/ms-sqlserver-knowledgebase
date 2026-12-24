@@ -9,10 +9,10 @@ reference during development.
 | File | Topic | Key Areas |
 |------|-------|-----------|
 | [mssql-server/mssql-server-knowledge-base.md](mssql-server/mssql-server-knowledge-base.md) | Core T-SQL + Administration | DDL/DML/DQL, indexes, partitioning, transactions, security, temporal tables, JSON, backup/restore, HA, 2022/2025 features |
-| [sql-server-performance/sql-server-performance-knowledge-base.md](sql-server-performance/sql-server-performance-knowledge-base.md) | Performance Tuning | Execution plans, wait stats, index strategy, statistics, parameter sniffing, locking, Query Store |
-| [mssql-writing-guidelines/mssql-writing-guidelines-knowledge-base.md](mssql-writing-guidelines/mssql-writing-guidelines-knowledge-base.md) | Application Design Patterns | Custom types, stored procedures, transactions, relational queues, RLS views, idempotent migrations, error codes |
-| [sql-bi-reporting/sql-bi-reporting-knowledge-base.md](sql-bi-reporting/sql-bi-reporting-knowledge-base.md) | Analytics and Reporting | ROLLUP/CUBE/GROUPING SETS, window functions, date bucketing, gaps and islands, pivot/unpivot, calendar tables |
-| [sql-ml-features/sql-ml-features-knowledge-base.md](sql-ml-features/sql-ml-features-knowledge-base.md) | ML Feature Engineering | Numeric/categorical transforms, temporal features, RFM scoring, lag features, NULL imputation, train/test splitting, leakage prevention |
+| [mssql-performancetuning/sql-server-performance-knowledge-base.md](mssql-performancetuning/sql-server-performance-knowledge-base.md) | Performance Tuning | Execution plans, wait stats, index strategy, statistics, parameter sniffing, locking, Query Store |
+| [mssql-writing-standards/mssql-writing-Standards.md](mssql-writing-standards/mssql-writing-Standards.md) | Application Design Patterns | Custom types, stored procedures, transactions, relational queues, RLS views, idempotent migrations, error codes |
+| [mssql-bireporting/sql-bi-reporting-knowledge-base.md](mssql-bireporting/sql-bi-reporting-knowledge-base.md) | Analytics and Reporting | ROLLUP/CUBE/GROUPING SETS, window functions, date bucketing, gaps and islands, pivot/unpivot, calendar tables |
+| [mssql-ml/sql-ml-features-knowledge-base.md](mssql-ml/sql-ml-features-knowledge-base.md) | ML Feature Engineering | Numeric/categorical transforms, temporal features, RFM scoring, lag features, NULL imputation, train/test splitting, leakage prevention |
 
 ---
 
@@ -29,14 +29,14 @@ Store, Extended Events, TempDB sizing, backup and restore including S3 (2022+), 
 Availability Groups, SQL Agent, and dedicated sections for SQL Server 2022, 2025 (vector search,
 DiskANN), and common mistakes.
 
-### [sql-server-performancetuning](sql-server-performance/sql-server-performance-knowledge-base.md)
+### [mssql-performancetuning](mssql-performancetuning/sql-server-performance-knowledge-base.md)
 Focused on diagnosing and fixing slow queries. Covers reading execution plans (seek vs scan, key
 lookup, hash/merge/nested-loop joins, parallelism), wait statistics methodology, index strategy
 decisions, statistics freshness and manual UPDATE STATISTICS, parameter sniffing and mitigation,
 blocking and locking patterns with RCSI, and chunked batch operations. Includes before/after
 logical read examples and a full server-health diagnostic script.
 
-### [mssql-writing-standards](mssql-writing-guidelines/mssql-writing-guidelines-knowledge-base.md)
+### [mssql-writing-standards](mssql-writing-standards/mssql-writing-Standards.md)
 Prescriptive patterns for writing SQL Server application code as a system rather than ad-hoc
 queries. Covers: two access rules (reads via views, mutations via procedures), custom type system
 with `CREATE TYPE`, the `_trx/_utx/_ut` transaction hierarchy with full 5-block templates,
@@ -45,7 +45,7 @@ base/subtype table inheritance, hierarchical composite keys with max-plus-one fu
 relational queues (READPAST + UPDLOCK), AppSettings table, idempotent migration meta-functions,
 and semantic error codes 50001-50014.
 
-### [sql-bi-reporting](sql-bi-reporting/sql-bi-reporting-knowledge-base.md)
+### [mssql-bireporting](mssql-bireporting/sql-bi-reporting-knowledge-base.md)
 Analytics queries for reporting and dashboards. Covers multi-level aggregation (ROLLUP, CUBE,
 GROUPING SETS), GROUPING()/GROUPING_ID(), conditional aggregation, window functions (ROWS vs
 RANGE frames, running totals, moving averages, YoY with LAG), date bucketing with DATETRUNC and
@@ -53,7 +53,7 @@ DATE_BUCKET (2022+) and DATEADD/DATEDIFF patterns for older versions, calendar t
 seeding, gap filling via LEFT JOIN, tally tables and GENERATE_SERIES, gaps-and-islands technique,
 pivot and unpivot, and FOR JSON PATH export.
 
-### [sql-ml](sql-ml/sql-ml-features-knowledge-base.md)
+### [mssql-ml](mssql-ml/sql-ml-features-knowledge-base.md)
 Building ML training datasets in T-SQL. Covers the feature table workflow (#Base pattern),
 numeric transforms (log, z-score, min-max, NTILE), categorical encoding (one-hot, ordinal,
 frequency), temporal features keyed to a fixed `@SnapshotDate`, RFM scoring, rolling window
@@ -107,6 +107,20 @@ Each file:
 
 SQL Server version coverage: SQL Server 2016 through 2025. Features specific to a version are
 labeled inline (e.g., "2022+", "2019+").
+
+## Checking the Examples
+
+`scripts/check_docs.py` sends every SQL example to a real SQL Server for parsing, compiles the
+system-view queries to confirm that their columns exist, and checks that links resolve. It does not
+run the examples or check their results. GitHub Actions runs it on every push and pull request.
+
+```
+pip install pyodbc
+python scripts/check_docs.py --connection "Driver={ODBC Driver 17 for SQL Server};Server=localhost;Database=tempdb;Trusted_Connection=yes"
+```
+
+Tag a block `sql fragment` if it is deliberately incomplete or wrong, or `sql 2025` if it needs that
+version or later.
 
 ---
 

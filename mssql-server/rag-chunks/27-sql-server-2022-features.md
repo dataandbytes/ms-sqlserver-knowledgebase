@@ -8,6 +8,8 @@ use_when: Using any SQL Server 2022+ syntax or feature.
 
 ```sql
 -- IS [NOT] DISTINCT FROM: NULL-safe equality (no need for verbose OR IS NULL checks)
+SELECT a.OrderID
+FROM Sales.Orders a JOIN Staging.Orders b ON b.OrderID = a.OrderID
 WHERE a.Status IS DISTINCT FROM b.Status;
 
 -- GREATEST / LEAST across columns
@@ -32,15 +34,26 @@ SELECT value AS N FROM GENERATE_SERIES(1, 100);
 SELECT DATEADD(day, value, '2024-01-01') AS D FROM GENERATE_SERIES(0, 364);
 
 -- Approximate percentiles (T-Digest : fast on large datasets)
-SELECT APPROX_PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY Duration) OVER () AS p95
+SELECT APPROX_PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY Duration) AS p95  -- aggregate: no OVER clause
 FROM Telemetry.RequestLog;
 
 -- S3 backup
-BACKUP DATABASE YourDB TO URL = 's3://bucket/YourDB.bak'
-    WITH COMPRESSION, CHECKSUM, CREDENTIAL = 'S3BackupCred';
+-- The credential is named after the URL prefix, so BACKUP does not mention it
+CREATE CREDENTIAL [s3://s3.example.com:9000/bucket]
+    WITH IDENTITY = 'S3 Access Key', SECRET = '<AccessKeyID>:<SecretKeyID>';
+BACKUP DATABASE YourDB TO URL = 's3://s3.example.com:9000/bucket/YourDB.bak'
+    WITH COMPRESSION, CHECKSUM;
 
 -- Contained Availability Group (AG-level logins)
-ALTER AVAILABILITY GROUP [YourAG] SET (CONTAINED = ON);
+CREATE AVAILABILITY GROUP [YourContainedAG]
+WITH (CONTAINED)   -- set at creation; ALTER cannot convert an existing AG
+FOR DATABASE YourDB
+REPLICA ON
+    N'Primary\SQL1' WITH (
+        ENDPOINT_URL = 'TCP://primary.internal:5022',
+        AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+        FAILOVER_MODE = AUTOMATIC,
+        SEEDING_MODE = AUTOMATIC);
 ```
 
 **Migration note:** Features marked "2022+" in other knowledge base files require `ALTER DATABASE YourDB SET COMPATIBILITY_LEVEL = 160` (the SQL Server 2022 compat level) to be available.

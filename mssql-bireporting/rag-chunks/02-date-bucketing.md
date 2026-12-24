@@ -27,10 +27,12 @@ SELECT DATEADD(quarter, DATEDIFF(quarter, 0, OrderDate), 0) AS QtrStart FROM Sal
 -- SARGable date filters (use range predicates, never wrap the column in a function)
 -- WRONG: WHERE YEAR(OrderDate) = 2024 AND MONTH(OrderDate) = 3
 -- RIGHT:
-WHERE OrderDate >= '2024-03-01' AND OrderDate < '2024-04-01'
+SELECT OrderID FROM Sales.Orders
+WHERE OrderDate >= '2024-03-01' AND OrderDate < '2024-04-01';
 -- WRONG: WHERE CONVERT(DATE, OrderDate) = '2024-03-15'
 -- RIGHT:
-WHERE OrderDate >= '2024-03-15' AND OrderDate < '2024-03-16'
+SELECT OrderID FROM Sales.Orders
+WHERE OrderDate >= '2024-03-15' AND OrderDate < '2024-03-16';
 ```
 
 **Key rules:**

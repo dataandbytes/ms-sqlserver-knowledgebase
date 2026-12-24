@@ -20,6 +20,7 @@ CREATE TABLE Messaging.NotificationJob (
 );
 CREATE INDEX IX_NotificationJob_Pending ON Messaging.NotificationJob (Status, CreatedAt)
     WHERE Status = 'Pending';
+GO
 
 -- Dequeue: claim the next available job (concurrent-safe)
 CREATE OR ALTER FUNCTION Messaging.Next_NotificationJob_ut ()
@@ -29,6 +30,7 @@ RETURNS TABLE AS RETURN (
     WHERE Status = 'Pending'
     ORDER BY CreatedAt
 );
+GO
 
 -- Mark as done (called after successful processing)
 CREATE OR ALTER PROCEDURE Messaging.Modify_NotificationJob_Done_utx

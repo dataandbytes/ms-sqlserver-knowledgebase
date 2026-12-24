@@ -223,7 +223,7 @@ END;
 
 After **every** INSERT, UPDATE, or DELETE, capture `@@ROWCOUNT` and `@@ERROR` in a single statement. Both values reset after any successful T-SQL statement — including `SET`.
 
-```sql
+```sql fragment
 -- Pattern: capture both in one SELECT, then check
 UPDATE Account SET Balance = Balance - @Amount WHERE AccountNo = @AccountNo;
 SELECT @RowCnt = @@ROWCOUNT, @ErrNo = @@ERROR;
@@ -292,11 +292,13 @@ CREATE OR ALTER FUNCTION dbo.Account_IsType_fn (
         RETURN 1;
     RETURN 0;
 END;
+GO
 
 -- Constraint: enforces the type discriminator at insert time
 -- A row in SavingsAccount can only reference an Account with Type = 'Savings'
-CONSTRAINT SavingsAccount_IsAccountType
-    CHECK (dbo.Account_IsType_fn(AccountNo, 'Savings') = 1)
+ALTER TABLE SavingsAccount ADD CONSTRAINT SavingsAccount_IsAccountType
+    CHECK (dbo.Account_IsType_fn(AccountNo, 'Savings') = 1);
+GO
 
 -- State machine: only certain transitions are valid
 CREATE OR ALTER FUNCTION dbo.Order_IsValidTransition_fn (
@@ -374,6 +376,7 @@ The key is a path that encodes lineage from root to leaf.
 
 ```sql
 -- Key hierarchy encodes the ownership chain
+-- Order and LineNo are reserved words, so they must be bracketed
 -- Customer(CustomerNo) → Order(CustomerNo, OrderNo) → OrderLine(CustomerNo, OrderNo, LineNo)
 
 CREATE TABLE Customer (
@@ -391,10 +394,10 @@ CREATE TABLE [Order] (
 CREATE TABLE OrderLine (
     CustomerNo AccountNo NOT NULL,
     OrderNo    _Int      NOT NULL,
-    LineNo     _Int      NOT NULL,
+    [LineNo]   _Int      NOT NULL,
     ProductID  _Int      NOT NULL,
     Qty        _Int      NOT NULL,
-    PRIMARY KEY CLUSTERED (CustomerNo, OrderNo, LineNo),
+    PRIMARY KEY CLUSTERED (CustomerNo, OrderNo, [LineNo]),
     CONSTRAINT Order_Contains_OrderLine
         FOREIGN KEY(CustomerNo, OrderNo) REFERENCES [Order](CustomerNo, OrderNo)
 );
@@ -410,7 +413,7 @@ CREATE OR ALTER FUNCTION dbo.NextLineNo_fn (
     @OrderNo    _Int
 ) RETURNS _Int AS BEGIN
     RETURN ISNULL(
-        (SELECT MAX(LineNo) FROM OrderLine
+        (SELECT MAX([LineNo]) FROM OrderLine
          WHERE CustomerNo = @CustomerNo AND OrderNo = @OrderNo),
         0) + 1;
 END;
@@ -436,7 +439,7 @@ Everything is PascalCase. Underscores appear only in suffixes and structural sep
 
 **Constraint names as business predicates** — readable as sentences in error logs:
 
-```sql
+```sql fragment
 -- BAD: describes mechanism, not meaning
 CONSTRAINT FK_Rental_Customer FOREIGN KEY ...
 
@@ -475,6 +478,7 @@ LEFT JOIN [Order]    o  ON o.CustomerNo = c.CustomerNo
 LEFT JOIN OrderLine  ol ON ol.CustomerNo = o.CustomerNo AND ol.OrderNo = o.OrderNo
 LEFT JOIN Product    p  ON p.ProductID  = ol.ProductID
 GROUP BY c.CustomerNo, c.FullName, c.Email;
+GO
 
 -- Customer: sees only their own orders (row-level security baked in)
 CREATE OR ALTER VIEW Customer_MyOrders_V AS
@@ -488,6 +492,7 @@ WHERE
     OR IS_ROLEMEMBER('db_securityadmin') = 1
     OR o.CustomerNo = (SELECT CustomerNo FROM Customer WHERE OwnerID = USER_ID())
 GROUP BY o.CustomerNo, o.OrderNo, o.OrderDate;
+GO
 
 -- Worker: pending jobs it can claim
 CREATE OR ALTER VIEW Worker_PendingJobs_V AS
@@ -520,6 +525,7 @@ CREATE TABLE NotificationJob (
     CONSTRAINT NotificationJob_Status_IsValid
         CHECK (Status IN ('Pending','Processing','Done','Failed'))
 );
+GO
 
 -- Worker claims the next available item atomically
 CREATE OR ALTER PROCEDURE Next_NotificationJob_ut
@@ -539,6 +545,7 @@ AS BEGIN
     COMMIT;
     RETURN 0;
 END;
+GO
 
 -- Worker reports result
 CREATE OR ALTER PROCEDURE Modify_NotificationJob_Done_utx
@@ -608,16 +615,19 @@ CREATE OR ALTER FUNCTION dbo.ColumnExists_fn(@Table Name, @Column Name) RETURNS 
                WHERE TABLE_NAME = @Table AND COLUMN_NAME = @Column) RETURN 1;
     RETURN 0;
 END;
+GO
 
 CREATE OR ALTER FUNCTION dbo.TableExists_fn(@Table Name) RETURNS _Bool AS BEGIN
     IF EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = @Table) RETURN 1;
     RETURN 0;
 END;
+GO
 
 CREATE OR ALTER FUNCTION dbo.ForeignKeyExists_fn(@Name Name) RETURNS _Bool AS BEGIN
     IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = @Name) RETURN 1;
     RETURN 0;
 END;
+GO
 
 -- Usage: safe to rerun — only alters if not already present
 IF dbo.ColumnExists_fn('Customer', 'PhoneVerified') = 0
@@ -701,6 +711,7 @@ BEGIN
     WHERE IsVerified = 0 AND VerifiedAt IS NOT NULL;
     SET @Rows = @@ROWCOUNT;
 END;
+GO
 
 -- Parameter sniffing fix: OPTIMIZE FOR UNKNOWN (preferred over local variable copy)
 CREATE OR ALTER PROCEDURE FindOrdersByCustomer_ut @CustomerNo AccountNo

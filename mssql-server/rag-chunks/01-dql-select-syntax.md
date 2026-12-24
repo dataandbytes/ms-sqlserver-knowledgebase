@@ -41,6 +41,8 @@ FROM (
 PIVOT (SUM(TotalAmount) FOR OrderYear IN ([2022],[2023],[2024])) Pvt;
 
 -- NULL-safe comparison (SQL Server 2022+)
+SELECT a.OrderID
+FROM Sales.Orders a JOIN Staging.Orders b ON b.OrderID = a.OrderID
 WHERE a.Status IS DISTINCT FROM b.Status;
 -- Pre-2022: requires verbose OR (a IS NULL AND b IS NOT NULL) OR (a IS NOT NULL AND b IS NULL) OR a <> b
 ```

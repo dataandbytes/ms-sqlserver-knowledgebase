@@ -21,7 +21,7 @@ REPLICA ON
         ENDPOINT_URL = 'TCP://secondary.internal:5022',
         AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
         FAILOVER_MODE = AUTOMATIC,
-        READABLE_SECONDARY = YES,
+        SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY),
         SEEDING_MODE = AUTOMATIC);
 
 -- Monitor AG health
@@ -34,7 +34,15 @@ JOIN sys.dm_hadr_availability_replica_states ars ON ars.replica_id = ar.replica_
 JOIN sys.dm_hadr_database_replica_states drs ON drs.replica_id = ar.replica_id;
 
 -- Contained AG (SQL Server 2022+): AG-level logins, no dependency on master
-ALTER AVAILABILITY GROUP [YourAG] SET (CONTAINED = ON);
+CREATE AVAILABILITY GROUP [YourContainedAG]
+WITH (CONTAINED)   -- set at creation; ALTER cannot convert an existing AG
+FOR DATABASE YourDB
+REPLICA ON
+    N'Primary\SQL1' WITH (
+        ENDPOINT_URL = 'TCP://primary.internal:5022',
+        AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+        FAILOVER_MODE = AUTOMATIC,
+        SEEDING_MODE = AUTOMATIC);
 ```
 
 **Connection string for read routing:**

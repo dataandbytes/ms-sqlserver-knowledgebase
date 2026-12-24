@@ -274,17 +274,12 @@ FROM Sales.Orders;
 ### Pre-2022: DATEADD/DATEDIFF pattern
 
 ```sql
--- Truncate to hour
-DATEADD(hour,   DATEDIFF(hour,   0, EventTime), 0)
-
--- Truncate to day
-CAST(EventTime AS DATE)
-
--- Truncate to month start
-DATEFROMPARTS(YEAR(EventTime), MONTH(EventTime), 1)
-
--- 15-minute buckets
-DATEADD(minute, DATEDIFF(minute, 0, EventTime) / 15 * 15, 0)
+SELECT
+    DATEADD(hour, DATEDIFF(hour, 0, EventTime), 0)               AS HourStart,
+    CAST(EventTime AS DATE)                                      AS DayStart,
+    DATEFROMPARTS(YEAR(EventTime), MONTH(EventTime), 1)          AS MonthStart,
+    DATEADD(minute, DATEDIFF(minute, 0, EventTime) / 15 * 15, 0) AS Bucket15Min
+FROM Logs.Events;
 
 -- Practical: sensor readings in 15-minute buckets
 SELECT
@@ -301,7 +296,7 @@ ORDER BY Bucket;
 
 **SARGable date filters** — never wrap the indexed column:
 
-```sql
+```sql fragment
 -- BAD: forces index scan
 WHERE YEAR(OrderDate) = 2024
 WHERE CAST(OrderDate AS DATE) = '2024-06-15'
@@ -334,12 +329,16 @@ ORDER BY MonthStart;
 
 -- Fiscal YTD (fiscal year starts July 1)
 -- Per-fiscal-year running total restarts at each July
-SUM(Revenue) OVER (
-    PARTITION BY CASE WHEN MONTH(MonthStart) >= 7 THEN YEAR(MonthStart) + 1
-                      ELSE YEAR(MonthStart) END          -- fiscal year key
-    ORDER BY MonthStart
-    ROWS UNBOUNDED PRECEDING
-) AS FiscalYTD
+SELECT
+    OrderDate,
+    Revenue,
+    SUM(Revenue) OVER (
+        PARTITION BY CASE WHEN MONTH(OrderDate) >= 7 THEN YEAR(OrderDate) + 1
+                          ELSE YEAR(OrderDate) END          -- fiscal year key
+        ORDER BY OrderDate
+        ROWS UNBOUNDED PRECEDING
+    ) AS FiscalYTD
+FROM Sales.DailyRevenue;
 ```
 
 ### Cohort analysis
@@ -380,13 +379,15 @@ FOR SYSTEM_TIME AS OF '2024-06-15T12:00:00'
 ORDER BY ProductID;
 
 -- Price at time of each order (historical join)
+-- AS OF accepts only a literal or variable, so filter on the period columns instead
 SELECT o.OrderID, o.OrderDate, p.ProductName, p.ListPrice AS PriceAtOrderTime
 FROM Sales.Orders o
 CROSS APPLY (
     SELECT ProductName, ListPrice
     FROM Production.Products
-    FOR SYSTEM_TIME AS OF o.OrderDate
+    FOR SYSTEM_TIME ALL
     WHERE ProductID = o.ProductID
+      AND ValidFrom <= o.OrderDate AND ValidTo > o.OrderDate
 ) p;
 -- FOR SYSTEM_TIME times are always UTC. Convert local times with AT TIME ZONE before use.
 ```

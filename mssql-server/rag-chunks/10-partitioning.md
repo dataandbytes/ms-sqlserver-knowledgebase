@@ -24,7 +24,7 @@ CREATE PARTITION SCHEME PS_Orders_Monthly
 CREATE TABLE Sales.Orders (
     OrderID   INT  NOT NULL,
     OrderDate DATE NOT NULL,
-    ...
+    TotalAmount DECIMAL(18,2) NOT NULL,
     CONSTRAINT PK_Orders PRIMARY KEY (OrderID, OrderDate)
 ) ON PS_Orders_Monthly (OrderDate);
 

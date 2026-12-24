@@ -8,7 +8,7 @@ use_when: Auditing a feature table for data leakage, or understanding the three 
 
 ## Type 1: Temporal Leakage (future data in features)
 
-```sql
+```sql fragment
 -- WRONG: GETDATE() makes features depend on when the query runs
 SELECT CustomerID, DATEDIFF(day, LastOrderDate, GETDATE()) AS DaysSinceOrder ...
 
@@ -22,8 +22,8 @@ LAG_LEAD_Revenue AS LEAD(TotalAmount) OVER (PARTITION BY CustomerID ORDER BY Ord
 -- RIGHT: LAG reads the previous row (past event)
 Prev_Revenue AS LAG(TotalAmount) OVER (PARTITION BY CustomerID ORDER BY OrderDate)
 
--- WRONG: temporal table uses current time implicitly
-SELECT Price FROM Production.Product FOR SYSTEM_TIME AS OF GETDATE()
+-- WRONG: without AS OF, a temporal table returns today's price
+SELECT Price FROM Production.Product
 
 -- RIGHT: fixed snapshot
 SELECT Price FROM Production.Product FOR SYSTEM_TIME AS OF @SnapshotDate
@@ -31,7 +31,7 @@ SELECT Price FROM Production.Product FOR SYSTEM_TIME AS OF @SnapshotDate
 
 ## Type 2: Target Leakage (label-correlated features)
 
-```sql
+```sql fragment
 -- WRONG: CancellationDate is NULL only for completed orders — it IS the label
 SELECT CustomerID,
        CancellationDate,       -- leaks the outcome
@@ -48,7 +48,7 @@ SUM(CASE WHEN r.ReturnDate < @SnapshotDate
 
 ## Type 3: Train/Test Leakage (test data influences train statistics)
 
-```sql
+```sql fragment
 -- WRONG: z-score computed over entire #Base (train + test)
 (Revenue - AVG(Revenue) OVER ()) / STDEV(Revenue) OVER () AS ZScore
 

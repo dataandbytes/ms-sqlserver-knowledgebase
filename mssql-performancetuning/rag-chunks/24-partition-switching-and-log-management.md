@@ -23,9 +23,11 @@ TRUNCATE TABLE dbo.OrdersArchive_2023;
 **Transaction log:** a write-ahead sequential append; performance depends on log disk latency (single-threaded, no parallelism benefit). **WRITELOG** = log I/O is the bottleneck → faster (NVMe SSD) dedicated log disk, not chunking (chunking helps escalation and log space, not latency).
 
 ```sql
-SELECT name, log_size_mb = size * 8 / 1024,
-       log_used_mb = FILEPROPERTY(name, 'SpaceUsed') * 8 / 1024, recovery_model_desc
-FROM sys.databases WHERE name = DB_NAME();
+SELECT d.name, d.recovery_model_desc,
+       log_size_mb = u.total_log_size_in_bytes / 1048576.0,
+       log_used_mb = u.used_log_space_in_bytes / 1048576.0
+FROM sys.databases d CROSS JOIN sys.dm_db_log_space_usage u
+WHERE d.database_id = DB_ID();
 DBCC LOGINFO;  -- VLF count; ideal < 100, > 1,000 problematic. 2016 SP2+: sys.dm_db_log_info
 ```
 

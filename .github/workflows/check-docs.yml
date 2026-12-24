@@ -1,0 +1,53 @@
+name: Check docs
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        sqlserver: ["2022", "2025"]
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:${{ matrix.sqlserver }}-latest
+        env:
+          ACCEPT_EULA: "Y"
+          # Throwaway password for a container that exists only during this job
+          MSSQL_SA_PASSWORD: Ci-Only-Passw0rd
+        ports:
+          - 1433:1433
+    env:
+      PYTHONUNBUFFERED: "1"
+      MSSQL_CONNECTION: >-
+        Driver={ODBC Driver 18 for SQL Server};Server=localhost;Database=tempdb;UID=sa;PWD=Ci-Only-Passw0rd;TrustServerCertificate=yes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the ODBC driver and pyodbc
+        run: |
+          if ! odbcinst -q -d | grep -q "ODBC Driver 18"; then
+            curl -sSL -O https://packages.microsoft.com/config/ubuntu/22.04/packages-microsoft-prod.deb
+            sudo dpkg -i packages-microsoft-prod.deb
+            sudo apt-get update
+            sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc
+          fi
+          pip install pyodbc
+      - name: Wait for SQL Server
+        run: |
+          for attempt in $(seq 30); do
+            python -c "import os, pyodbc; pyodbc.connect(os.environ['MSSQL_CONNECTION'], timeout=3)" 2>/dev/null && exit 0
+            sleep 3
+          done
+          echo "SQL Server did not start" && exit 1
+      - name: Check links and SQL examples
+        run: python scripts/check_docs.py

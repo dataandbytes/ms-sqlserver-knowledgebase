@@ -41,19 +41,22 @@ Activity AS (
     FROM Sales.Orders o
     JOIN FirstPurchase fp ON fp.CustomerID = o.CustomerID
 )
-SELECT CohortMonth, MonthOffset, COUNT(DISTINCT CustomerID) AS ActiveCustomers
+SELECT CohortMonth, MonthOffset, COUNT(DISTINCT a.CustomerID) AS ActiveCustomers
 FROM FirstPurchase fp
 JOIN Activity a ON a.CustomerID = fp.CustomerID
 GROUP BY CohortMonth, MonthOffset
 ORDER BY CohortMonth, MonthOffset;
 
 -- Temporal table: point-in-time historical price join
+-- AS OF accepts only a literal or variable, so match each row on the period columns instead
 SELECT o.OrderID, o.OrderDate, ol.ProductID, ol.Qty,
        ph.Price AS PriceAtOrderTime,
        ol.Qty * ph.Price AS LineTotal
 FROM Sales.Orders o
 JOIN Sales.OrderLines ol ON ol.OrderID = o.OrderID
-JOIN Production.Product FOR SYSTEM_TIME AS OF o.OrderDate ph ON ph.ProductID = ol.ProductID;
+JOIN Production.Product FOR SYSTEM_TIME ALL AS ph
+  ON ph.ProductID = ol.ProductID
+ AND ph.ValidFrom <= o.OrderDate AND ph.ValidTo > o.OrderDate;
 ```
 
 **Key rules:**

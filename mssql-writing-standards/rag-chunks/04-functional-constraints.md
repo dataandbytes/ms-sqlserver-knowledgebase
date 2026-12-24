@@ -23,6 +23,7 @@ RETURNS BIT AS BEGIN
         ) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END
     );
 END;
+GO
 
 -- Use in a CHECK constraint on a dependent table
 CREATE TABLE Finance.SavingsAccount (

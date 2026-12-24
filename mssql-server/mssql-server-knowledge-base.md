@@ -73,16 +73,18 @@ IF NOT EXISTS (SELECT 1 FROM sys.columns
                AND name = 'Barcode')
     ALTER TABLE Production.Product ADD Barcode VARCHAR(50) NULL;
 
--- Computed column (persisted = stored on disk, can be indexed)
+-- Computed column (persisted = stored on disk)
 ALTER TABLE Production.Product ADD
     FullLabel AS (SKU + ' - ' + Name) PERSISTED;
 
 -- Sequence (alternative to IDENTITY : can be shared across tables)
-CREATE SEQUENCE dbo.InvoiceSeq START WITH 100000 INCREMENT BY 1 MINVALUE 100000 CYCLE = OFF;
+CREATE SEQUENCE dbo.InvoiceSeq START WITH 100000 INCREMENT BY 1 MINVALUE 100000 NO CYCLE;
 SELECT NEXT VALUE FOR dbo.InvoiceSeq AS NextInvoiceNo;
+GO
 
--- Schema isolation
+-- Schema isolation (CREATE SCHEMA must be alone in its batch)
 CREATE SCHEMA Reporting AUTHORIZATION dbo;
+GO
 CREATE TABLE Reporting.DailySummary (ReportDate DATE PRIMARY KEY, Revenue DECIMAL(18,2));
 ```
 
@@ -127,7 +129,9 @@ FROM (
 PIVOT (SUM(TotalAmount) FOR OrderYear IN ([2022],[2023],[2024])) Pvt;
 
 -- IS DISTINCT FROM (SQL Server 2022+) : NULL-safe comparison
-WHERE a.Status IS DISTINCT FROM b.Status;   -- true even when both are NULL
+SELECT a.OrderID
+FROM Sales.Orders a JOIN Staging.Orders b ON b.OrderID = a.OrderID
+WHERE a.Status IS DISTINCT FROM b.Status;   -- true if exactly one is NULL, false if both are
 -- Pre-2022: (a.Status <> b.Status OR (a.Status IS NULL AND b.Status IS NOT NULL) OR ...)
 ```
 
@@ -241,6 +245,7 @@ SELECT c.CustomerID, c.Name, c.Email,
 FROM Sales.Customers c
 LEFT JOIN Sales.Orders o ON o.CustomerID = c.CustomerID
 GROUP BY c.CustomerID, c.Name, c.Email;
+GO
 
 -- Indexed view: materialized on disk, updated automatically, NOEXPAND hint for non-Enterprise
 CREATE OR ALTER VIEW Sales.DailySalesSummary
@@ -248,10 +253,12 @@ WITH SCHEMABINDING AS
 SELECT CAST(OrderDate AS DATE) AS OrderDay, COUNT_BIG(*) AS OrderCount, SUM(TotalAmount) AS Revenue
 FROM Sales.Orders
 GROUP BY CAST(OrderDate AS DATE);
+GO
 
 CREATE UNIQUE CLUSTERED INDEX IX_DailySalesSummary ON Sales.DailySalesSummary (OrderDay);
 -- Indexed view requirements: SCHEMABINDING, COUNT_BIG(*) for aggregate views,
 -- two-part names, no outer joins, no subqueries, no DISTINCT, no non-deterministic functions
+GO
 
 -- WITH CHECK OPTION: prevents inserts/updates through the view that would violate the filter
 CREATE OR ALTER VIEW Sales.ActiveOrders AS
@@ -268,6 +275,7 @@ WITH CHECK OPTION;
 CREATE TYPE Sales.OrderLineType AS TABLE (
     ProductID INT NOT NULL, Qty INT NOT NULL, UnitPrice DECIMAL(10,2) NOT NULL
 );
+GO
 
 CREATE OR ALTER PROCEDURE Sales.PlaceOrder
     @CustomerID INT,
@@ -291,12 +299,14 @@ AS BEGIN
         THROW;
     END CATCH;
 END;
+GO
 
 -- EXECUTE AS: run with specific security context
 CREATE OR ALTER PROCEDURE Reporting.GetAllOrders
     WITH EXECUTE AS 'ReportingUser'   -- impersonate a specific user
 AS
     SELECT * FROM Sales.Orders;
+GO
 
 -- Parameter sniffing fix (at statement level, not whole procedure)
 SELECT OrderID, OrderDate FROM Sales.Orders
@@ -321,6 +331,7 @@ RETURNS TABLE AS RETURN (
     WHERE CustomerID = @CustomerID AND OrderDate >= @Since
 );
 -- Usage: SELECT * FROM Sales.fn_GetCustomerOrders(42, '2024-01-01')
+GO
 
 -- Scalar UDF (avoid in WHERE clauses : prevents parallelism, runs row-by-row)
 -- Prefer inline TVF with CROSS APPLY for performance-critical paths
@@ -328,10 +339,11 @@ CREATE OR ALTER FUNCTION dbo.fn_FormatCurrency (@Amount DECIMAL(18,2), @Currency
 RETURNS NVARCHAR(30) AS BEGIN
     RETURN @Currency + ' ' + FORMAT(@Amount, 'N2');
 END;
+GO
 
 -- Inline TVF replaces scalar UDF for better performance (SQL Server 2019+: UDF inlining)
 -- Inlining is automatic when the UDF meets the eligibility criteria; check:
-SELECT name, is_inlineable FROM sys.sql_modules WHERE OBJECT_NAME(object_id) = 'YourFunction';
+SELECT OBJECT_NAME(object_id) AS name, is_inlineable FROM sys.sql_modules WHERE OBJECT_NAME(object_id) = 'YourFunction';
 ```
 
 ---
@@ -411,7 +423,7 @@ ALTER INDEX CCI_FactSales ON dbo.FactSales REORGANIZE WITH (COMPRESS_ALL_ROW_GRO
 -- Check rowgroup health
 SELECT rg.object_id, rg.state_desc, rg.total_rows, rg.deleted_rows,
        rg.size_in_bytes / 1024 / 1024 AS size_mb
-FROM sys.column_store_row_groups rg
+FROM sys.dm_db_column_store_row_group_physical_stats rg
 WHERE rg.object_id = OBJECT_ID('dbo.FactSales')
 ORDER BY rg.state_desc, rg.total_rows DESC;
 ```
@@ -437,15 +449,16 @@ CREATE PARTITION SCHEME PS_Orders_Monthly
 CREATE TABLE Sales.Orders (
     OrderID   INT           NOT NULL,
     OrderDate DATE          NOT NULL,
-    ...
+    TotalAmount DECIMAL(18,2) NOT NULL
 ) ON PS_Orders_Monthly (OrderDate);
 
 -- Switch old partition to archive (metadata-only, milliseconds)
 ALTER TABLE Sales.Orders SWITCH PARTITION 1 TO Sales.OrdersArchive_2022_12;
 
 -- Add new partition for next month (sliding window)
-ALTER PARTITION FUNCTION PF_Orders_Monthly() SPLIT RANGE ('2024-02-01');
+-- NEXT USED must come first: it names the filegroup the split will use
 ALTER PARTITION SCHEME PS_Orders_Monthly NEXT USED [PRIMARY];
+ALTER PARTITION FUNCTION PF_Orders_Monthly() SPLIT RANGE ('2024-02-01');
 ```
 
 ---
@@ -576,6 +589,7 @@ RETURNS TABLE WITH SCHEMABINDING AS RETURN (
     WHERE @TenantID = CAST(SESSION_CONTEXT(N'TenantID') AS INT)
        OR IS_ROLEMEMBER('db_owner') = 1
 );
+GO
 
 CREATE SECURITY POLICY Sales.TenantPolicy
 ADD FILTER PREDICATE Security.fn_TenantFilter(TenantID) ON Sales.Orders,
@@ -601,12 +615,13 @@ GRANT UNMASK TO PrivilegedReportUser;
 ### Transparent Data Encryption
 
 ```sql
+-- Run the next two statements in master, then the rest in the database to encrypt
 CREATE MASTER KEY ENCRYPTION BY PASSWORD = 'StrongKeyPass1!';
 CREATE CERTIFICATE TDECert WITH SUBJECT = 'TDE Certificate';
 CREATE DATABASE ENCRYPTION KEY WITH ALGORITHM = AES_256 ENCRYPTION BY SERVER CERTIFICATE TDECert;
 ALTER DATABASE YourDB SET ENCRYPTION ON;
 
-SELECT name, encryption_state_desc, percent_complete FROM sys.dm_database_encryption_keys;
+SELECT DB_NAME(database_id) AS database_name, encryption_state_desc, percent_complete FROM sys.dm_database_encryption_keys;
 ```
 
 ---
@@ -946,8 +961,11 @@ RESTORE LOG YourDB_Test FROM DISK = '\\backupserver\backups\YourDB_log_20240615_
 -- Database is online after the final RESTORE ... WITH RECOVERY
 
 -- S3 backup (SQL Server 2022+)
-BACKUP DATABASE YourDB TO URL = 's3://my-backup-bucket/YourDB_full.bak'
-    WITH COMPRESSION, CHECKSUM, CREDENTIAL = 'S3BackupCred';
+-- The credential is named after the URL prefix, so BACKUP does not mention it
+CREATE CREDENTIAL [s3://s3.example.com:9000/my-backup-bucket]
+    WITH IDENTITY = 'S3 Access Key', SECRET = '<AccessKeyID>:<SecretKeyID>';
+BACKUP DATABASE YourDB TO URL = 's3://s3.example.com:9000/my-backup-bucket/YourDB_full.bak'
+    WITH COMPRESSION, CHECKSUM;
 
 -- Verify backup integrity
 RESTORE VERIFYONLY FROM DISK = '\\backupserver\backups\YourDB_full.bak' WITH CHECKSUM;
@@ -972,7 +990,7 @@ REPLICA ON
     N'Secondary\SQL2' WITH (ENDPOINT_URL = 'TCP://secondary.internal:5022',
                             AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
                             FAILOVER_MODE = AUTOMATIC,
-                            READABLE_SECONDARY = YES,
+                            SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY),
                             SEEDING_MODE = AUTOMATIC);
 
 -- Monitor AG health
@@ -990,9 +1008,16 @@ SELECT * FROM Sales.Orders WITH (NOLOCK);  -- readable secondary allows only sna
 -- ApplicationIntent=ReadOnly : AG listener routes to readable secondary automatically
 
 -- Contained AG (SQL Server 2022+): AG-level logins and jobs, no dependency on master
-ALTER AVAILABILITY GROUP [YourAG] SET (CONTAINED = ON);
-CREATE USER ContainedUser FOR LOGIN ContainedLogin
-IN AVAILABILITY GROUP [YourAG];
+CREATE AVAILABILITY GROUP [YourContainedAG]
+WITH (CONTAINED)   -- set at creation; ALTER cannot convert an existing AG
+FOR DATABASE YourDB
+REPLICA ON
+    N'Primary\SQL1' WITH (
+        ENDPOINT_URL = 'TCP://primary.internal:5022',
+        AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+        FAILOVER_MODE = AUTOMATIC,
+        SEEDING_MODE = AUTOMATIC);
+-- Connect through the AG listener to create logins and jobs inside the contained AG
 ```
 
 ---
@@ -1016,7 +1041,7 @@ Monitor jobs via `msdb.dbo.sysjobactivity` (running) and `msdb.dbo.sysjobhistory
 
 ```sql
 -- IS [NOT] DISTINCT FROM: NULL-safe equality
-SELECT a.val, b.val FROM A JOIN B ON A.key = B.key
+SELECT a.val, b.val FROM A JOIN B ON A.id = B.id
 WHERE a.val IS DISTINCT FROM b.val;  -- true when values differ, including NULL vs non-NULL
 
 -- GREATEST / LEAST across multiple columns
@@ -1046,7 +1071,7 @@ ALTER TABLE Logs.Events REBUILD WITH (XML_COMPRESSION = ON);
 -- Contained Availability Groups (see High Availability section)
 
 -- APPROX_PERCENTILE_DISC / APPROX_PERCENTILE_CONT (T-Digest approximation)
-SELECT APPROX_PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY Duration) OVER () AS p95
+SELECT APPROX_PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY Duration) AS p95  -- aggregate: no OVER clause
 FROM Telemetry.RequestLog;
 ```
 
@@ -1054,11 +1079,11 @@ FROM Telemetry.RequestLog;
 
 ## SQL Server 2025 Features
 
-```sql
+```sql 2025
 -- VECTOR data type: store embedding vectors for AI applications
 CREATE TABLE dbo.ProductEmbeddings (
     ProductID INT         NOT NULL PRIMARY KEY,
-    Embedding VECTOR(768) NOT NULL   -- 768-dimension embedding (e.g. from Azure OpenAI text-embedding-3-small)
+    Embedding VECTOR(768) NOT NULL   -- 768-dimension embedding (text-embedding-3-small returns 1536 unless you request 768)
 );
 
 -- INSERT an embedding vector
@@ -1072,12 +1097,26 @@ SELECT TOP 10
 FROM dbo.ProductEmbeddings pe
 ORDER BY distance ASC;   -- lower cosine distance = more similar
 
--- Vector index: ANN (approximate nearest neighbor) via DiskANN
+-- DiskANN vector index: approximate nearest neighbor (ANN), a preview feature in SQL Server 2025
+ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;
 CREATE VECTOR INDEX IX_ProductEmbeddings_Vector
     ON dbo.ProductEmbeddings (Embedding)
     WITH (METRIC = 'cosine', TYPE = 'diskann');
+GO
 
--- Native JSON functions expanded
+-- Only VECTOR_SEARCH uses the index; VECTOR_DISTANCE always scans every row
+DECLARE @qv VECTOR(768) = CAST(@queryVector AS VECTOR(768));
+SELECT TOP (10) WITH APPROXIMATE
+    pe.ProductID, s.distance
+FROM VECTOR_SEARCH(
+        TABLE = dbo.ProductEmbeddings AS pe,
+        COLUMN = Embedding,
+        SIMILAR_TO = @qv,
+        METRIC = 'cosine'
+     ) AS s
+ORDER BY s.distance;
+
+-- JSON_PATH_EXISTS is 2022+; JSON_OBJECTAGG is new in 2025
 SELECT JSON_PATH_EXISTS(Payload, '$.customer.address.city') AS has_city
 FROM Logs.Events;
 
@@ -1092,7 +1131,7 @@ FROM Production.Product WHERE IsActive = 1;
 | Mistake | Fix |
 |---|---|
 | Non-SARGable WHERE (`YEAR(col) = 2024`) | Range predicate: `col >= '2024-01-01' AND col < '2025-01-01'` |
-| Implicit type conversion in WHERE (column is INT, param is VARCHAR) | Match parameter type to column type exactly |
+| Implicit type conversion in WHERE (column is VARCHAR, param is NVARCHAR) | Match parameter type to column type exactly |
 | NOLOCK everywhere "for performance" | Enable RCSI : consistent reads without shared lock overhead |
 | CTE referenced twice (scans source twice) | Materialize into a temp table |
 | Scalar UDF in WHERE clause (prevents parallelism) | Replace with inline TVF + CROSS APPLY |

@@ -35,8 +35,11 @@ RESTORE LOG YourDB_Test FROM DISK = '\\backupserver\backups\YourDB_log_20240615_
     WITH RECOVERY, STOPAT = '2024-06-15T14:42:00';
 
 -- S3 backup (SQL Server 2022+)
-BACKUP DATABASE YourDB TO URL = 's3://my-backup-bucket/YourDB_full.bak'
-    WITH COMPRESSION, CHECKSUM, CREDENTIAL = 'S3BackupCred';
+-- The credential is named after the URL prefix, so BACKUP does not mention it
+CREATE CREDENTIAL [s3://s3.example.com:9000/my-backup-bucket]
+    WITH IDENTITY = 'S3 Access Key', SECRET = '<AccessKeyID>:<SecretKeyID>';
+BACKUP DATABASE YourDB TO URL = 's3://s3.example.com:9000/my-backup-bucket/YourDB_full.bak'
+    WITH COMPRESSION, CHECKSUM;
 
 -- Verify integrity without restoring
 RESTORE VERIFYONLY FROM DISK = '\\backupserver\backups\YourDB_full.bak' WITH CHECKSUM;
