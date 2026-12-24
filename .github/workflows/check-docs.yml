@@ -65,3 +65,5 @@ jobs:
           EOF
       - name: Check links and SQL examples
         run: python scripts/check_docs.py --connection "$MSSQL_CONNECTION;Database=docs"
+      - name: Run the Power BI topics end to end
+        run: python scripts/test_power_bi.py --connection "$MSSQL_CONNECTION;Database=docs"

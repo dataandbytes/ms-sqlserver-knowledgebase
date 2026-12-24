@@ -1,6 +1,7 @@
 ---
 name: sqlserver-ml-features
 description: "Build machine learning training data in T-SQL on SQL Server. Use for feature tables, scaling and binning, RFM scores, recency and frequency features, NULL imputation, deterministic train/test splits, stratified sampling, or checking SQL features for data leakage."
+license: MIT
 ---
 
 # SQL Server ML Feature Engineering
@@ -12,11 +13,11 @@ description: "Build machine learning training data in T-SQL on SQL Server. Use f
 
 ## Topics
 
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/00-feature-table-workflow.md`: Building a feature table for ML training from SQL Server data.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/01-numeric-features.md`: Applying log transform, z-score standardization, min-max normalization, or bucketing a numeric column into deciles/quintiles.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/02-rfm-pattern.md`: Computing RFM (Recency/Frequency/Monetary) scores for customer segmentation or ML features.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/03-temporal-features.md`: Engineering time-based features (recency, frequency, tenure, day-of-week, month) for ML models.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/04-null-imputation.md`: Handling NULL values in feature columns before ML model training.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/05-sampling-train-test-split.md`: Splitting a feature table into train/validation/test sets, performing stratified sampling, or splitting time-series data correctly.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/06-data-leakage-prevention.md`: Auditing a feature table for data leakage, or understanding the three types of leakage in SQL-based ML pipelines.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-ml/rag-chunks/07-common-mistakes.md`: Quick reference for known ML feature engineering pitfalls when reviewing feature table code.
+- [00-feature-table-workflow](references/00-feature-table-workflow.md): Building a feature table for ML training from SQL Server data.
+- [01-numeric-features](references/01-numeric-features.md): Applying log transform, z-score standardization, min-max normalization, or bucketing a numeric column into deciles/quintiles.
+- [02-rfm-pattern](references/02-rfm-pattern.md): Computing RFM (Recency/Frequency/Monetary) scores for customer segmentation or ML features.
+- [03-temporal-features](references/03-temporal-features.md): Engineering time-based features (recency, frequency, tenure, day-of-week, month) for ML models.
+- [04-null-imputation](references/04-null-imputation.md): Handling NULL values in feature columns before ML model training.
+- [05-sampling-train-test-split](references/05-sampling-train-test-split.md): Splitting a feature table into train/validation/test sets, performing stratified sampling, or splitting time-series data correctly.
+- [06-data-leakage-prevention](references/06-data-leakage-prevention.md): Auditing a feature table for data leakage, or understanding the three types of leakage in SQL-based ML pipelines.
+- [07-common-mistakes](references/07-common-mistakes.md): Quick reference for known ML feature engineering pitfalls when reviewing feature table code.

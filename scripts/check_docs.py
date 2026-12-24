@@ -100,25 +100,24 @@ def system_query_errors(cursor, block):
 
 
 def check_skills():
-    """Each topic file must be listed in one skill, with its current use_when text."""
-    entry = re.compile(r"^- `\$\{CLAUDE_PLUGIN_ROOT\}/([^`]+)`: (.+)$", re.M)
-    problems, listed = [], {}
-    for path in sorted(ROOT.glob("skills/*/SKILL.md")):
-        for topic, text in entry.findall(path.read_text(encoding="utf-8")):
-            name = path.relative_to(ROOT).as_posix()
-            if topic in listed:
-                problems.append(f"{name}: {topic} is already listed in a skill")
-            listed[topic] = (name, text.strip())
-    for path in sorted(ROOT.glob("*/rag-chunks/[0-9]*.md")):
-        topic = path.relative_to(ROOT).as_posix()
-        use_when = re.search(r"^use_when: (.+)$", path.read_text(encoding="utf-8"), re.M)
-        if topic not in listed:
-            problems.append(f"{topic}: not listed in any skill")
-            continue
-        name, text = listed.pop(topic)
-        if not use_when or use_when.group(1).strip() != text:
-            problems.append(f"{name}: text for {topic} differs from its use_when")
-    problems += [f"{name}: {topic} does not exist" for topic, (name, _) in listed.items()]
+    """Skills follow the Agent Skills format and list every topic with its use_when text."""
+    entry = re.compile(r"^- \[([^\]]+)\]\(references/([^)]+)\): (.+)$", re.M)
+    problems = []
+    for folder in sorted(p for p in (ROOT / "skills").iterdir() if p.is_dir()):
+        text = (folder / "SKILL.md").read_text(encoding="utf-8")
+        name = re.search(r"^name: (.+)$", text, re.M)
+        description = re.search(r'^description: "(.+)"$', text, re.M)
+        if not name or name.group(1) != folder.name:
+            problems.append(f"{folder.name}: name must match the folder")
+        if not description or len(description.group(1)) > 1024:
+            problems.append(f"{folder.name}: needs a quoted description of at most 1024 characters")
+        listed = {target: use_when.strip() for _, target, use_when in entry.findall(text)}
+        for path in sorted((folder / "references").glob("*.md")):
+            use_when = re.search(r"^use_when: (.+)$", path.read_text(encoding="utf-8"), re.M)
+            if path.name not in listed:
+                problems.append(f"{folder.name}: {path.name} is not listed in SKILL.md")
+            elif not use_when or use_when.group(1).strip() != listed[path.name]:
+                problems.append(f"{folder.name}: text for {path.name} differs from its use_when")
     return problems
 
 
