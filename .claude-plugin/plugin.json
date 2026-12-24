@@ -1,6 +1,6 @@
 {
   "name": "sqlserver-knowledge",
-  "description": "SQL Server and T-SQL reference skills: core syntax and administration, performance tuning, BI reporting queries, ML feature engineering and application design standards.",
+  "description": "SQL Server and Power BI skills: core T-SQL and administration, performance tuning, Power BI models, BI reporting queries, ML feature engineering and application design standards.",
   "author": {
     "name": "dataandbytes",
     "url": "https://github.com/dataandbytes"

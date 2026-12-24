@@ -1,6 +1,7 @@
 ---
 name: sqlserver-bi-reporting
-description: "T-SQL patterns for reports, dashboards and Power BI sources on SQL Server. Use for running totals, moving averages, year-over-year and YTD, ROLLUP and GROUPING SETS, date bucketing, calendar tables and date dimensions, gap filling, gaps and islands, cohort retention, sessions, PIVOT and UNPIVOT."
+description: "T-SQL query patterns for reports and dashboards on SQL Server. Use for running totals, moving averages, year-over-year and YTD, ROLLUP and GROUPING SETS, date bucketing, calendar tables and date dimensions, gap filling, gaps and islands, cohort retention, sessions, PIVOT and UNPIVOT. For Power BI models, refresh or DirectQuery use sqlserver-power-bi instead."
+license: MIT
 ---
 
 # SQL Server BI and Reporting Queries
@@ -12,13 +13,13 @@ description: "T-SQL patterns for reports, dashboards and Power BI sources on SQL
 
 ## Topics
 
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/00-multi-level-aggregation.md`: Producing subtotals, grand totals, or multi-dimensional aggregations in a single query pass.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/01-window-functions.md`: Ranking rows, computing running totals, moving averages, year-over-year comparisons, or any calculation that needs values from other rows.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/02-date-bucketing.md`: Truncating dates to a period boundary, grouping into fixed-width time buckets, or writing SARGable date range filters.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/03-time-series-patterns.md`: Computing YTD totals, building cohort retention tables, or joining to historical data at a specific point in time.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/04-calendar-table.md`: Creating or querying a calendar table, calculating business days between dates, or filling gaps in a date-based time series.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/05-tally-tables.md`: Generating a sequence of numbers or dates without a stored table, splitting strings, or generating a date spine for gap filling.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/06-gaps-and-islands.md`: Finding consecutive sequences, identifying gaps in a series, detecting session boundaries, or tracking status change streaks.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/07-pivot-unpivot.md`: Rotating rows to columns (pivot), rotating columns to rows (unpivot), or building a dynamic pivot with data-driven column names.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/08-common-mistakes.md`: Quick reference for known BI query pitfalls when reviewing or debugging reporting queries.
-- `${CLAUDE_PLUGIN_ROOT}/mssql-bireporting/rag-chunks/09-real-world-scenarios.md`: You need a complete, business-framed report that combines multiple BI techniques rather than a single isolated pattern.
+- [00-multi-level-aggregation](references/00-multi-level-aggregation.md): Producing subtotals, grand totals, or multi-dimensional aggregations in a single query pass.
+- [01-window-functions](references/01-window-functions.md): Ranking rows, computing running totals, moving averages, year-over-year comparisons, or any calculation that needs values from other rows.
+- [02-date-bucketing](references/02-date-bucketing.md): Truncating dates to a period boundary, grouping into fixed-width time buckets, or writing SARGable date range filters.
+- [03-time-series-patterns](references/03-time-series-patterns.md): Computing YTD totals, building cohort retention tables, or joining to historical data at a specific point in time.
+- [04-calendar-table](references/04-calendar-table.md): Creating or querying a calendar table, calculating business days between dates, or filling gaps in a date-based time series.
+- [05-tally-tables](references/05-tally-tables.md): Generating a sequence of numbers or dates without a stored table, splitting strings, or generating a date spine for gap filling.
+- [06-gaps-and-islands](references/06-gaps-and-islands.md): Finding consecutive sequences, identifying gaps in a series, detecting session boundaries, or tracking status change streaks.
+- [07-pivot-unpivot](references/07-pivot-unpivot.md): Rotating rows to columns (pivot), rotating columns to rows (unpivot), or building a dynamic pivot with data-driven column names.
+- [08-common-mistakes](references/08-common-mistakes.md): Quick reference for known BI query pitfalls when reviewing or debugging reporting queries.
+- [09-real-world-scenarios](references/09-real-world-scenarios.md): You need a complete, business-framed report that combines multiple BI techniques rather than a single isolated pattern.
