@@ -34,6 +34,8 @@ Each model answered 15 tasks three times, with and without the material. Every a
 | Qwen3 14B (local) | 10 of 45 (22%) | **22 of 45 (49%)** |
 | Gemma 2 9B (local) | 4 of 45 (9%) | **9 of 45 (20%)** |
 
+![Chart of correct answers without and with the knowledge base: Claude Sonnet 4.6 84% to 100%, Claude Haiku 4.5 49% to 62%, Qwen3 14B 22% to 49%, Gemma 2 9B 9% to 20%. The average gain is 17 points, 95% confidence interval 7 to 27.](benchmark/results-chart.png)
+
 Averaged over the four models, the gain is 17 percentage points: 9 tasks improved, 1 got worse and 5 did not change (p = 0.006, [tested by task](benchmark/significance.py)).
 
 **The first version did not help at all.** Round 1 showed no gain, and tracing the failures led to topics that were teaching wrong answers. Those were corrected, the skills were frozen, and new tasks were written on randomly drawn subjects before this second round. The [benchmark page](benchmark/README.md) has both rounds, the method and the limits.
